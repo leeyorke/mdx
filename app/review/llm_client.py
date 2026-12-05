@@ -118,34 +118,24 @@ def _endpoint(base_url: str) -> str:
     return endpoint
 
 
-def chat(
+def chat_with_reason(
     config: Mapping[str, Any],
     *,
     system: str,
     user: str,
     temperature: float = 0.2,
     timeout: float = LLM_TIMEOUT_SECONDS,
-) -> Optional[str]:
-    """调一次 OpenAI 兼容 ``/chat/completions``，返回 assistant 文本。
+) -> tuple[Optional[str], Optional[str]]:
+    """:func:`chat` 的「带原因」版本，返回 ``(assistant 文本, 失败原因)``。
 
-    返回 ``None`` 的情况（调用方都当成「这次没成，走降级」）：
-
-    - 没配 ``base_url`` / ``model``；
-    - 网络错误、TLS 失败、超时；
-    - HTTP 4xx / 5xx；
-    - 返回体结构异常（取不到 ``choices[0].message.content``）。
-
-    不校验业务语义——文本拿到就返回，解析交给调用方（例句要例句对象，评卷
-    要分数与批改数组，各自用 :func:`parse_json_payload` 兜底）。
-
-    ``timeout`` 让调用方按请求重量自定：例句只生成一句话，默认 20s 足够；
-    评卷要读一篇短文再吐一大坨结构化 JSON，慢端点（推理型模型憋内部推理）
-    能跑到 45–65s，得单独放宽，否则永远卡在「本次调用失败」。
+    成功时 ``(文本, None)``；失败时 ``(None, 原因)``。原因给调用方（例句生成）
+    透传到前端，让人看到「HTTP 429 限流」「超时」这种具体原因，而不是笼统的
+    「生成失败」。传输行为与 :func:`chat` 完全一致，只是不把原因吞进日志。
     """
     base_url, api_key, model = llm_config(config)
     if not (base_url and model):
         log.debug("LLM 未配置（缺 base_url 或 model），跳过调用")
-        return None
+        return None, "未配置 base_url 或 model"
 
     payload = {
         "model": model,
@@ -170,18 +160,62 @@ def chat(
             )
             response.raise_for_status()
             data = response.json()
+    except httpx.HTTPStatusError as exc:
+        # HTTP 4xx/5xx：带上状态码 + 响应体片段，前端能显示「429 限流」等具体原因。
+        body = ""
+        try:
+            body = (exc.response.text or "")[:200]
+        except Exception:  # noqa: BLE001
+            pass
+        reason = f"HTTP {exc.response.status_code}" + (f"：{body}" if body else "")
+        log.warning("调用 LLM 失败：%s", reason)
+        return None, reason
     except Exception as exc:  # noqa: BLE001 —— LLM 挂了不能拖垮调用方
-        log.warning("调用 LLM 失败：%s", exc)
-        return None
+        reason = f"{type(exc).__name__}: {exc}"
+        log.warning("调用 LLM 失败：%s", reason)
+        return None, reason
 
     try:
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
-        log.warning("LLM 返回结构异常，取不到 content")
-        return None
+        reason = "LLM 返回结构异常，取不到 content"
+        log.warning(reason)
+        return None, reason
 
     if not isinstance(content, str):
-        return None
+        return None, "LLM 返回的 content 不是文本"
+
+    return content, None
+
+
+def chat(
+    config: Mapping[str, Any],
+    *,
+    system: str,
+    user: str,
+    temperature: float = 0.2,
+    timeout: float = LLM_TIMEOUT_SECONDS,
+) -> Optional[str]:
+    """调一次 OpenAI 兼容 ``/chat/completions``，返回 assistant 文本。
+
+    返回 ``None`` 的情况（调用方都当成「这次没成，走降级」）：
+
+    - 没配 ``base_url`` / ``model``；
+    - 网络错误、TLS 失败、超时；
+    - HTTP 4xx / 5xx；
+    - 返回体结构异常（取不到 ``choices[0].message.content``）。
+
+    不校验业务语义——文本拿到就返回，解析交给调用方（例句要例句对象，评卷
+    要分数与批改数组，各自用 :func:`parse_json_payload` 兜底）。失败原因只进
+    日志；要拿到原因透传前端，用 :func:`chat_with_reason`。
+
+    ``timeout`` 让调用方按请求重量自定：例句只生成一句话，默认 20s 足够；
+    评卷要读一篇短文再吐一大坨结构化 JSON，慢端点（推理型模型憋内部推理）
+    能跑到 45–65s，得单独放宽，否则永远卡在「本次调用失败」。
+    """
+    content, _reason = chat_with_reason(
+        config, system=system, user=user, temperature=temperature, timeout=timeout
+    )
     return content
 
 

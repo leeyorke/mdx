@@ -1408,6 +1408,66 @@ def test_new_word_intake() -> None:
             check("vocab_total = 生词本总数（含生词）", status["vocab_total"] == 3, status["vocab_total"])
 
 
+def test_all_new_words_session_walk() -> None:
+    print("\n[13c] 全生词会话能逐张走完（回归：点一张就提前结束）")
+
+    # 回归场景：生词本里只有「从未复习过」的生词（review_count=0），一组会话
+    # 凑出来的全是 is_new 词（还没进 review_schedule）。以前 get_card 只查
+    # review_schedule，对生词返回 None——于是 rate 返回的「下一张」是空、前端
+    # advance() 逐个取卡也全空，整组在第一张评分后就 renderDone()，提示
+    # 「本次复习了 N 个词」，其实一张都没走完。
+    with tempfile.TemporaryDirectory() as tmp:
+        db_path = Path(tmp) / "review.db"
+        with mock.patch.object(store, "DB_FILE", db_path):
+            vocabulary.DB_FILE = db_path
+            # 只造生词（不 review），凑不出任何「复习过的词」
+            new_ids = [_add_new(f"brandnew{i}", f"全新的{i}") for i in range(5)]
+            service.update_config(
+                {"enabled": True, "max_per_day": 8}
+            )
+
+            # 生词不在 review_schedule 里时也能取到卡片
+            card = service.get_card(new_ids[0])
+            check(
+                "get_card 对未建档生词返回卡片（不再返回 None）",
+                card is not None and card["word"] == "brandnew0",
+                card,
+            )
+
+            session = service.build_session("manual", now=NOW)
+            check("全生词也能组出会话", session["state"] == "ready", session)
+            queue = session["words"]
+            check(
+                "会话队列就是这批生词",
+                {w["word_id"] for w in queue} == set(new_ids),
+                queue,
+            )
+
+            # 模拟前端：按队列顺序逐张评分，每张都带 next_word_id，
+            # 除最后一张外，返回的「下一张卡片」必须非空。
+            for i in range(len(queue) - 1):
+                nxt = service.rate_word(
+                    queue[i]["word_id"], "forgotten", queue[i + 1]["word_id"]
+                )
+                check(
+                    f"评第 {i + 1} 张后能拿到下一张卡",
+                    nxt is not None and nxt["word_id"] == queue[i + 1]["word_id"],
+                    nxt,
+                )
+            # 最后一张：没有下一张，返回 None 属正常
+            last = service.rate_word(queue[-1]["word_id"], "forgotten")
+            check("最后一张评完返回 None", last is None, last)
+
+            # 整组走完，全部生词都进了 SRS 且记了评分
+            for wid in new_ids:
+                entry = store.get_schedule_entry(wid)
+                check(
+                    f"{wid} 会话走完已建档",
+                    entry is not None and entry["last_rated_at"] is not None,
+                    entry,
+                )
+
+
 def test_rate_and_card() -> None:
     print("\n[14] 评分与卡片")
 
@@ -1727,7 +1787,7 @@ def test_llm_proxy_env() -> None:
             )
             check(
                 "带方括号 IPv6 的 NO_PROXY 下请求照常发出",
-                result == {"sentence": "x"},
+                result == ({"sentence": "x"}, None),
                 result,
             )
             check(
@@ -1772,7 +1832,7 @@ def test_llm_proxy_env() -> None:
                 "有代理时代理地址显式传给 Client",
                 client_cls.call_args.kwargs.get("proxy")
                 == "http://127.0.0.1:7897"
-                and result == {"sentence": "x"},
+                and result == ({"sentence": "x"}, None),
                 (client_cls.call_args.kwargs, result),
             )
 
@@ -1964,6 +2024,7 @@ def main() -> int:
     test_new_old_split_and_reveal()
     test_session()
     test_new_word_intake()
+    test_all_new_words_session_walk()
     test_rate_and_card()
     test_refresh_example()
     test_collocation_meaning()

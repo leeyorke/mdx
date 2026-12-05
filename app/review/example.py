@@ -56,6 +56,40 @@ Rules:
 - No markdown, no explanation, JSON only.
 """
 
+#: v2（列表制 + 毕业制）专用 prompt：卡片已展示词典全部释义，例句要**围绕常用义**，
+#: 舍弃偏僻义，帮用户先记住最常见的 1–2 个意思。与 v1 的区别是显式传入常用义
+#: 释义并约束例句/搭配都围绕它。
+_USER_PROMPT_TEMPLATE_COMMON = """\
+Target word: {word}
+Part of speech: {pos}
+Most common meanings (from dictionary, most frequent first):
+{common_senses}
+
+Usage angle: {angle}
+
+Write ONE short natural English sentence that uses the target word in its MOST
+COMMON meaning shown above, and that differs from the previous example. Ignore
+rare or obscure senses entirely.
+
+Answer with a single JSON object using exactly these keys:
+{{
+  "sentence": "the English sentence",
+  "sentence_chinese": "该句子的中文翻译",
+  "collocations": [
+    {{"text": "reach a verdict", "chinese": "作出裁决"}}
+  ]
+}}
+
+Rules:
+- The sentence must contain the target word exactly as written.
+- The sentence must reflect one of the most common meanings above (not a rare sense).
+- Keep it under 25 words.
+- "collocations" must contain 1-5 common collocations of the target word in that
+  common meaning.
+- Each collocation needs a short "chinese" note explaining what it means.
+- No markdown, no explanation, JSON only.
+"""
+
 
 def parse_llm_payload(raw: str) -> Optional[dict[str, Any]]:
     """从模型输出里解析 JSON；解析不了就返回 ``None``。
@@ -71,6 +105,40 @@ def pick_angle(push_count: int) -> str:
     if push_count <= 0:
         return REVIEW_EXAMPLE_ANGLES[0]
     return REVIEW_EXAMPLE_ANGLES[push_count % len(REVIEW_EXAMPLE_ANGLES)]
+
+
+#: 传给常用义 prompt 的释义条数上限（最常用的前 1–2 个意思）。
+COMMON_SENSE_LIMIT = 2
+
+
+def format_common_senses(
+    senses: Any, limit: int = COMMON_SENSE_LIMIT
+) -> tuple[str, str]:
+    """从词典释义里挑出最常用的前 ``limit`` 个意思，拼成 prompt 文本。
+
+    返回 ``(prompt 文本, 词性)``。``senses`` 是 :func:`app.dictionary.query_word`
+    返回的 ``senses`` 数组（每项含 ``definition`` / ``chinese_definition`` /
+    ``pos``）。解析不了、或没有可用释义时返回空串——调用方据此退回 v1 的
+    普通 prompt（只带 translation）。
+    """
+    if not isinstance(senses, list):
+        return "", ""
+
+    lines: list[str] = []
+    pos = ""
+    for index, sense in enumerate(senses[: max(1, int(limit))], start=1):
+        if not isinstance(sense, Mapping):
+            continue
+        en = str(sense.get("definition") or "").strip()
+        zh = str(sense.get("chinese_definition") or "").strip()
+        if not pos:
+            pos = str(sense.get("pos") or "").strip()
+        if not (en or zh):
+            continue
+        meaning = " / ".join(part for part in (en, zh) if part)
+        lines.append(f"{index}. {meaning}")
+
+    return ("\n".join(lines), pos)
 
 
 def normalize_collocations(raw: Any) -> list[dict[str, str]]:
@@ -130,31 +198,48 @@ def _request_example(
     api_key: str,
     model: str,
     prompt: str,
-) -> Optional[dict[str, Any]]:
-    """调用 OpenAI 兼容接口拿例句。
+) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+    """调用 OpenAI 兼容接口拿例句，返回 ``(解析结果, 失败原因)``。
+
+    成功时 ``(dict, None)``；失败时 ``(None, 原因)``——原因透传给调用方，
+    让前端能显示「HTTP 429 限流」这种具体原因，而不是笼统的「生成失败」。
 
     传输（代理、归属头、超时、异常兜底）全在 :mod:`app.review.llm_client`，
-    这里只负责例句自己的 prompt 形状与解析。保留了原函数签名，既有的例句
-    单测（mock ``example.httpx.Client``）不用改一行——``example.httpx`` 与
+    这里只负责例句自己的 prompt 形状与解析。既有的例句单测（mock
+    ``example.httpx.Client``）不用改一行——``example.httpx`` 与
     ``llm_client.httpx`` 是同一个模块对象，mock 照样拦得住真正发请求的地方。
     """
     config = {"llm": {"base_url": base_url, "api_key": api_key, "model": model}}
-    content = llm_client.chat(config, system=_SYSTEM_PROMPT, user=prompt, temperature=0.9)
+    content, reason = llm_client.chat_with_reason(
+        config, system=_SYSTEM_PROMPT, user=prompt, temperature=0.9
+    )
     if content is None:
-        return None
-    return parse_llm_payload(content)
+        return None, (reason or "LLM 未返回内容")
+    parsed = parse_llm_payload(content)
+    if parsed is None:
+        return None, "模型输出解析不出 JSON"
+    return parsed, None
 
 
 
 def build_example(
     entry: Mapping[str, Any],
     config: Mapping[str, Any],
+    *,
+    senses: Any = None,
+    use_common_prompt: bool = False,
 ) -> dict[str, Any]:
     """给一个词条准备例句。
 
-    返回 ``{"sentence", "sentence_chinese", "collocations", "angle", "source"}``，
-    其中 ``collocations`` 是 ``[{"text", "chinese"}]``（搭配 + 中文意思），
-    ``source`` 取值 ``llm`` / ``context`` / ``bare``。
+    返回 ``{"sentence", "sentence_chinese", "collocations", "angle", "source",
+    "reason"}``，其中 ``collocations`` 是 ``[{"text", "chinese"}]``（搭配 + 中文
+    意思），``source`` 取值 ``llm`` / ``context`` / ``bare``。``reason`` 只在
+    LLM 生成失败（``source`` 为 ``bare``）时带上具体原因，供前端显示；成功或
+    走 context 兜底时为空串。
+
+    ``use_common_prompt=True``（复习 v2）时走「常用义」prompt：把词典最常用的
+    前 1–2 个意思显式传给模型，要求例句与搭配都围绕常用义、忽略偏僻义。只有
+    真能从 ``senses`` 里挑出常用义时才用它，否则退回 v1 的普通 prompt。
     """
     word = str(entry.get("word", ""))
     translation = str(entry.get("translation", ""))
@@ -164,6 +249,9 @@ def build_example(
         context_text = ""
     angle = pick_angle(int(entry.get("push_count", 0) or 0))
 
+    # LLM 失败的具体原因（透传前端）；成功、跳过 LLM、或走了 context 兜底时为空。
+    llm_reason = ""
+
     if config.get("generate_example", True):
         base_url, api_key, model = _llm_config(config)
         if base_url and model:
@@ -172,13 +260,24 @@ def build_example(
                 if context_text
                 else ""
             )
-            prompt = _USER_PROMPT_TEMPLATE.format(
-                word=word,
-                translation=translation.replace("\n", " / "),
-                context_line=context_line,
-                angle=angle,
-            )
-            parsed = _request_example(base_url, api_key, model, prompt)
+            common_text, pos = ("", "")
+            if use_common_prompt:
+                common_text, pos = format_common_senses(senses)
+            if common_text:
+                prompt = _USER_PROMPT_TEMPLATE_COMMON.format(
+                    word=word,
+                    pos=pos or "—",
+                    common_senses=common_text,
+                    angle=angle,
+                )
+            else:
+                prompt = _USER_PROMPT_TEMPLATE.format(
+                    word=word,
+                    translation=translation.replace("\n", " / "),
+                    context_line=context_line,
+                    angle=angle,
+                )
+            parsed, reason = _request_example(base_url, api_key, model, prompt)
             if parsed:
                 sentence = str(parsed.get("sentence") or "").strip()
                 if sentence:
@@ -192,7 +291,9 @@ def build_example(
                         ),
                         "angle": angle,
                         "source": "llm",
+                        "reason": "",
                     }
+            llm_reason = reason or "LLM 未返回有效例句"
 
     if context_text:
         return {
@@ -201,6 +302,7 @@ def build_example(
             "collocations": [],
             "angle": angle,
             "source": "context",
+            "reason": "",
         }
 
     return {
@@ -209,4 +311,5 @@ def build_example(
         "collocations": [],
         "angle": angle,
         "source": "bare",
+        "reason": llm_reason,
     }

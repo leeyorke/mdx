@@ -44,7 +44,11 @@ CREATE TABLE IF NOT EXISTS vocabulary_words (
     -- 单词出处：收藏时所在的完整句子（如 "When you're left with no option."）。
     -- 仅前端划线收藏时写入；欧路 / GoldenDict 等其它途径为空。
     -- 列名用 from_context 而非 from，避开 SQL / Python 关键字。
-    from_context      TEXT
+    from_context      TEXT,
+    -- 复习 v2 毕业时间戳（毫秒）：该词在复习系统 v2 里星级满 / 点「已掌握」
+    -- 毕业归档时写入一次。既是生词本侧的「已掌握」标记，也让 v2 生成新列表时
+    -- 能排除已毕业词、统计「已掌握」数。NULL = 尚未在 v2 毕业。
+    mastered_at       INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_vw_word      ON vocabulary_words(word);
@@ -62,6 +66,7 @@ _MIGRATION_COLUMNS = (
     ("source_category", "TEXT"),
     ("phonetic", "TEXT"),
     ("from_context", "TEXT"),
+    ("mastered_at", "INTEGER"),
 )
 
 
@@ -386,6 +391,45 @@ def review_word(word_id: str) -> Optional[dict]:
         if cursor.rowcount == 0:
             return None
     return get_word(word_id)
+
+
+def mark_mastered(word_id: str, *, note: Optional[str] = None) -> Optional[dict]:
+    """把生词标记为「已掌握」（复习 v2 毕业时调用）。
+
+    写 ``mastered_at = now``，可选地在 ``note`` 里落一条掌握标记（仅当备注
+    为空时写，不覆盖用户自己写的笔记）。幂等：重复调用只刷新时间戳。
+
+    注意：**不改 ``star``**——生词本 star 是 1–5 的用户手动评分，与 v2 列表内
+    1–15 的毕业进度语义不同，毕业时不回写、不覆盖。
+    """
+    now = int(datetime.now(timezone.utc).timestamp() * 1000)
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT note FROM vocabulary_words WHERE id = ?", (word_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if note and not (row["note"] or "").strip():
+            conn.execute(
+                "UPDATE vocabulary_words SET mastered_at = ?, note = ? WHERE id = ?",
+                (now, note, word_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE vocabulary_words SET mastered_at = ? WHERE id = ?",
+                (now, word_id),
+            )
+        conn.commit()
+    return get_word(word_id)
+
+
+def count_mastered() -> int:
+    """生词本里「已掌握」（v2 毕业）的词数——统计口径的 mastered。"""
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM vocabulary_words WHERE mastered_at IS NOT NULL"
+        ).fetchone()
+    return int(row[0]) if row else 0
 
 
 # ── 欧路同步 ────────────────────────────────────────────────────────

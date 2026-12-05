@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>mdx · 复习 v2（列表 + 毕业）</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --card: #ffffff; --fg: #1d1d1f; --muted: #86868b;
+    --line: #e8e8ed; --track: #ececed; --soft: #f5f5f7; --field: #ffffff;
+    --accent: #1d1d1f; --accent-fg: #ffffff; --ok: #248a3d; --danger: #d70015;
+    --gold: #b25000; --switch-off: #d9d9de;
+    --shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 14px 36px rgb(0 0 0 / 7%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --fg: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --track: #2c2c2e; --soft: #2c2c2e; --field: #2c2c2e;
+      --accent: #f5f5f7; --accent-fg: #1d1d1f; --ok: #30d158; --danger: #ff453a;
+      --gold: #ff9f0a; --switch-off: #3a3a3c;
+      --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 14px 36px rgb(0 0 0 / 50%);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 32px; background: var(--bg); color: var(--fg);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui,
+      "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; min-height: 100vh;
+  }
+  .layout { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 260px 1fr 300px; gap: 20px; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 260px 1fr; } .example-panel { grid-column: 1 / -1; position: static; max-height: none; } }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } aside { order: 2; } }
+
+  header.top { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  .subtitle { margin: 0; font-size: 13px; color: var(--muted); }
+  .top-actions { display: flex; gap: 8px; }
+
+  /* ── 顶部统计条 ─────────────────────────────────────────────── */
+  .stats-bar { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { background: var(--card); border-radius: 14px; padding: 13px 16px; box-shadow: var(--shadow); }
+  .stat dt { font-size: 12px; color: var(--muted); }
+  .stat dd { margin: 3px 0 0; font-size: 20px; font-weight: 700; }
+  .stat.mastered dd { color: var(--ok); }
+
+  /* ── 侧边栏 ─────────────────────────────────────────────────── */
+  aside { grid-column: 1; grid-row: 3; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  @media (max-width: 820px) { aside { position: static; max-height: none; } }
+  aside h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .4px; }
+  .list-btn { display: block; width: 100%; text-align: left; border: none; background: none; color: var(--fg); font: inherit; padding: 9px 11px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; }
+  .list-btn:hover { background: var(--soft); }
+  .list-btn.active { background: var(--soft); font-weight: 600; }
+  .list-btn .lseq { font-weight: 700; }
+  .list-btn .lmeta { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .list-btn .pill { float: right; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--soft); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .pill.active { color: #1a7f4f; background: rgb(34 170 100 / 12%); }
+  .pill.archived { color: var(--muted); }
+  .sidebar-empty { font-size: 13px; color: var(--muted); }
+
+  /* ── 主区卡片 ───────────────────────────────────────────────── */
+  main { grid-column: 2; grid-row: 3; background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 26px 30px 30px; min-height: 560px; display: flex; flex-direction: column; }
+  .muted { color: var(--muted); } .small { font-size: 13px; } .hidden { display: none !important; }
+  button { font: inherit; }
+  .btn-primary { background: var(--accent); color: var(--accent-fg); border: none; cursor: pointer; font-weight: 600; padding: 12px 34px; border-radius: 999px; transition: opacity .15s; }
+  .btn-primary:hover { opacity: .88; } .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-soft { border: none; background: var(--soft); color: var(--fg); font-weight: 600; padding: 10px 20px; border-radius: 999px; cursor: pointer; }
+  .btn-soft:hover { opacity: .88; }
+  .btn-ghost { border: none; background: var(--soft); color: var(--muted); font-size: 13px; padding: 5px 13px; border-radius: 999px; cursor: pointer; }
+  .btn-ghost:hover { color: var(--fg); }
+  .fav-btn { border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+  .fav-btn:hover { color: var(--gold); border-color: var(--gold); }
+  .label-actions { display: inline-flex; align-items: center; gap: 8px; }
+
+  .session-top { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .progress-text { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .progress { flex: 1; height: 4px; background: var(--track); border-radius: 999px; overflow: hidden; }
+  .progress > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+  .practice-banner { background: rgb(178 80 0 / 10%); color: var(--gold); border-radius: 12px; padding: 9px 14px; font-size: 13px; margin-bottom: 16px; }
+
+  .word-main { display: flex; flex-direction: column; align-items: center; }
+  .word-line { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .word { font-size: 50px; font-weight: 800; letter-spacing: -1.2px; line-height: 1.05; }
+  .icon-btn { border: none; background: var(--soft); color: var(--muted); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .icon-btn:hover { color: var(--text); }
+  .phonetic { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .star-row { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .star-bar { display: flex; gap: 2px; }
+  .star-bar i { width: 9px; height: 14px; border-radius: 2px; background: var(--track); }
+  .star-bar i.on { background: var(--gold); }
+  .star-bar i.grad { background: var(--ok); }
+
+  .def-block { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .def-block .label { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+  .senses { list-style: none; margin: 0; padding: 0; }
+  .senses li { display: flex; gap: 10px; padding: 6px 0; }
+  .sense-num { color: var(--muted); font-size: 13px; min-width: 12px; padding-top: 2px; }
+  .sense-body { flex: 1; }
+  .sense-zh { display: block; }
+  .sense-en { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; }
+
+  .example { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
+  .example .zh { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .collocations { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .collocation-item .pill.collocation { background: var(--card); border: 1px solid var(--line); }
+  .collocation-zh { font-size: 12px; color: var(--muted); margin-left: 6px; }
+  .example-loading { color: var(--muted); font-size: 13px; }
+  .example-empty { color: var(--muted); font-size: 13px; }
+
+  /* ── 笔记区 ─────────────────────────────────────────────────── */
+  .annotations { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .annotation { background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .annotation .ahead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .annotation .kind { font-size: 11px; }
+  .annotation .kind.definition { color: #1a7f4f; background: rgb(34 170 100 / 12%); }
+  .annotation .kind.example { color: #2c5fd6; background: rgb(44 95 214 / 12%); }
+  .annotation .kind.grammar { color: var(--gold); background: rgb(178 80 0 / 12%); }
+  .annotation .del { margin-left: auto; }
+  .md { line-height: 1.65; }
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md p { margin: 0.5em 0; }
+  .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 0.9em 0 0.4em; font-weight: 700; line-height: 1.3; }
+  .md h1 { font-size: 1.25em; } .md h2 { font-size: 1.15em; } .md h3 { font-size: 1.05em; }
+  .md h4, .md h5, .md h6 { font-size: 1em; }
+  .md ul, .md ol { margin: 0.5em 0; padding-left: 1.4em; } .md li { margin: 0.25em 0; }
+  .md code { font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace; font-size: 0.88em; background: var(--track); border-radius: 5px; padding: 0.1em 0.4em; }
+  .md pre { background: var(--track); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0.6em 0; }
+  .md pre code { background: none; padding: 0; font-size: 0.85em; line-height: 1.55; }
+  .md blockquote { margin: 0.6em 0; padding: 0.1em 0 0.1em 0.9em; border-left: 3px solid var(--line); color: var(--muted); }
+  .md hr { border: none; border-top: 1px solid var(--line); margin: 1em 0; }
+  .md a { color: inherit; } .md strong { font-weight: 700; }
+
+  /* ── 最右栏：收藏的例句 ─────────────────────────────────────── */
+  .example-panel { grid-column: 3; grid-row: 3; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  @media (max-width: 1080px) { .example-panel { grid-column: 1 / -1; grid-row: auto; position: static; max-height: none; } }
+  .example-panel h2 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .4px; }
+  .example-panel .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .example-panel .panel-head h2 { margin: 0; }
+  /* 当前例句块右上角的删除按钮 */
+  .example-panel .ep-actions { display: flex; justify-content: flex-end; margin-bottom: 2px; }
+  .example-panel .panel-word { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .example-panel .panel-word strong { color: var(--fg); font-size: 16px; }
+  .fav-example { border-top: 1px solid var(--line); padding: 12px 0; }
+  .fav-example:first-of-type { border-top: none; padding-top: 0; }
+  .fav-example .md { font-size: 14px; }
+
+  /* ── 笔记输入框（失焦自动保存）──────────────────────────────── */
+  #c-note { display: block; width: 100%; min-height: 96px; margin-top: 10px; font: inherit; font-size: 14px; color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; }
+
+  /* ── 操作按钮 ───────────────────────────────────────────────── */
+  .actions { display: flex; justify-content: center; gap: 56px; margin-top: auto; padding-top: 36px; }
+  .action { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .circle { width: 58px; height: 58px; border-radius: 50%; border: none; cursor: pointer; background: var(--accent); color: var(--accent-fg); display: inline-flex; align-items: center; justify-content: center; transition: transform .12s ease, opacity .12s; }
+  .circle:hover { opacity: .88; } .circle:active { transform: scale(.94); }
+  .action-label { font-size: 13px; font-weight: 600; }
+  .action-label.bad { color: var(--danger); } .action-label.good { color: var(--ok); }
+  .master-area { display: flex; justify-content: center; margin-top: 16px; }
+
+  .center { text-align: center; }
+  #state-idle, #state-done { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  #state-active { flex: 1; display: flex; flex-direction: column; }
+  .cta-area { text-align: center; padding: 40px 0 30px; }
+  .cta-text { color: var(--muted); margin: 0 0 22px; }
+
+  /* ── 设置弹层 ───────────────────────────────────────────────── */
+  dialog#settings-dialog { border: none; border-radius: 22px; background: var(--card); color: var(--fg); padding: 0; width: min(500px, calc(100vw - 40px)); max-height: 84vh; overflow: auto; box-shadow: 0 24px 80px rgb(0 0 0 / 28%); }
+  dialog#settings-dialog::backdrop { background: rgb(0 0 0 / 42%); }
+  .settings-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px 10px; position: sticky; top: 0; background: var(--card); z-index: 1; }
+  .settings-head strong { font-size: 17px; }
+  .settings-body { padding: 2px 24px 20px; }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .slabel { font-size: 14px; display: block; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .field { font: inherit; font-size: 14px; color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; width: 90px; text-align: center; }
+  .switch { position: relative; display: inline-block; width: 46px; height: 28px; flex: none; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .slider { position: absolute; inset: 0; background: var(--switch-off); border-radius: 999px; transition: background .18s; cursor: pointer; }
+  .switch .slider::before { content: ""; position: absolute; width: 24px; height: 24px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: transform .18s; }
+  .switch input:checked + .slider { background: var(--ok); }
+  .switch input:checked + .slider::before { transform: translateX(18px); }
+  .time-range { display: flex; align-items: center; gap: 8px; }
+  .time-range .field { width: auto; text-align: center; }
+  .srow.stack { flex-direction: column; align-items: stretch; gap: 6px; }
+  .srow.stack .field { width: 100%; text-align: left; }
+  .srow.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .srow.grid2 .field { width: 100%; text-align: left; }
+  .srow.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .duo-cell { display: flex; flex-direction: column; gap: 6px; }
+  .duo-cell .field { width: 100%; }
+  .field.num { width: 90px; text-align: center; }
+  #save { margin-top: 16px; }
+  #save-note { display: block; margin-top: 8px; font-size: 13px; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--accent); color: var(--accent-fg); padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <header class="top">
+    <div>
+      <h1>复习 v2 · 列表 + 毕业</h1>
+      <p class="subtitle">固定列表逐个毕业 · 星级 1–15 满即归档</p>
+    </div>
+    <div class="top-actions">
+      <button class="btn-ghost" id="btn-new-list">生成新列表</button>
+      <button class="btn-ghost" id="btn-settings">设置</button>
+    </div>
+  </header>
+
+  <dl class="stats-bar" id="stats-bar">
+    <div class="stat"><dt>单词本总数</dt><dd id="s-total">–</dd></div>
+    <div class="stat mastered"><dt>已掌握（已归档）</dt><dd id="s-mastered">–</dd></div>
+    <div class="stat"><dt>未掌握</dt><dd id="s-unmastered">–</dd></div>
+  </dl>
+
+  <aside id="sidebar">
+    <h2>复习列表</h2>
+    <div id="sidebar-active"></div>
+    <h2 style="margin-top:16px">已归档</h2>
+    <div id="sidebar-archived"></div>
+  </aside>
+
+  <main id="main">
+    <section id="state-idle">
+      <div class="cta-area">
+        <p class="cta-text" id="idle-text">加载中…</p>
+        <button class="btn-primary hidden" id="btn-start">开始复习</button>
+        <button class="btn-soft hidden" id="btn-generate">生成新列表</button>
+      </div>
+    </section>
+
+    <section id="state-active" class="hidden">
+      <div class="practice-banner hidden" id="practice-banner">复习已归档列表（纯练习：只刷次数/时间，不改变进度）</div>
+      <div class="session-top">
+        <span class="progress-text" id="progress-text">–</span>
+        <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
+        <button class="btn-ghost" id="btn-quit">结束</button>
+      </div>
+      <div class="word-main">
+        <div class="word-line">
+          <div class="word" id="c-word">–</div>
+          <button class="icon-btn" id="btn-speak" title="朗读" aria-label="朗读">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M18.36 5.64a9 9 0 0 1 0 12.72"></path></svg>
+          </button>
+        </div>
+        <div class="phonetic" id="c-phonetic"></div>
+        <div class="star-row">
+          <span id="c-star-text">1/15</span>
+          <span class="star-bar" id="c-star-bar"></span>
+        </div>
+      </div>
+
+      <div class="def-block">
+        <div class="label"><span>全部释义</span></div>
+        <ul class="senses" id="c-senses"></ul>
+      </div>
+
+      <div class="def-block">
+        <div class="label"><span>例句</span>
+          <span class="label-actions">
+            <button class="fav-btn" id="btn-regen-example">↻ 重新生成</button>
+            <button class="fav-btn" id="btn-fav-example">☆ 收藏</button>
+          </span>
+        </div>
+        <div id="c-example" class="example-loading">加载中…</div>
+        <div class="collocations" id="c-collocations"></div>
+      </div>
+
+      <div class="annotations">
+        <div class="label"><span>笔记</span></div>
+        <textarea id="c-note" placeholder="记一条语法 / 用法笔记…"></textarea>
+      </div>
+
+      <div class="master-area">
+        <button class="btn-soft" id="btn-master">✓ 已掌握（毕业归档）</button>
+      </div>
+
+      <div class="actions">
+        <div class="action">
+          <button class="circle" id="btn-forgot">✕</button>
+          <span class="action-label bad">忘了</span>
+        </div>
+        <div class="action">
+          <button class="circle" id="btn-remember">✓</button>
+          <span class="action-label good">记得</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="state-done" class="hidden">
+      <div class="center">
+        <div class="done-emoji" style="font-size:44px;margin-bottom:8px">🎉</div>
+        <p class="cta-text" id="done-text">本组复习完成</p>
+        <button class="btn-primary" id="btn-done-home">返回</button>
+      </div>
+    </section>
+  </main>
+
+  <aside class="example-panel" id="example-panel">
+    <h2>收藏的例句</h2>
+    <div class="panel-word" id="ep-word"></div>
+    <div id="ep-list"></div>
+  </aside>
+</div>
+
+<dialog id="settings-dialog">
+  <div class="settings-head"><strong>复习 v2 设置</strong><button class="btn-ghost" id="btn-close-settings">关闭</button></div>
+  <div class="settings-body">
+    <div class="srow">
+      <div><span class="slabel">每个列表收词数</span><span class="hint">默认 20 个词构成一个复习列表</span></div>
+      <input class="field num" type="number" id="cfg-list-size" min="1" max="200" />
+    </div>
+    <div class="srow">
+      <div><span class="slabel">开启复习提醒</span><span class="hint">关着则 v2 不发任何系统通知（手动复习不受影响）</span></div>
+      <label class="switch"><input type="checkbox" id="cfg-enabled" /><span class="slider"></span></label>
+    </div>
+    <div class="srow">
+      <div>
+        <label class="check"><input type="checkbox" id="cfg-qh-enabled" /> 免打扰时段</label>
+        <div class="hint">只挡通知，不挡手动复习</div>
+      </div>
+      <div class="time-range">
+        <input class="field" type="time" id="cfg-qh-start" />
+        <span class="muted">/</span>
+        <input class="field" type="time" id="cfg-qh-end" />
+      </div>
+    </div>
+    <div class="srow">
+      <div>
+        <label class="check"><input type="checkbox" id="cfg-generate-example" /> 用 LLM 生成例句</label>
+        <div class="hint">不勾则例句只走本地兜底</div>
+      </div>
+    </div>
+    <div class="srow stack">
+      <label class="slabel" for="cfg-llm-base">LLM Base URL（填了 Key/模型 就必填）</label>
+      <input class="field" type="text" id="cfg-llm-base" placeholder="https://openrouter.ai/api/v1" />
+    </div>
+    <div class="srow grid2">
+      <div>
+        <label class="slabel" for="cfg-llm-key">LLM API Key</label>
+        <input class="field" type="password" id="cfg-llm-key" placeholder="sk-..." />
+      </div>
+      <div>
+        <label class="slabel" for="cfg-llm-model">LLM 模型</label>
+        <input class="field" type="text" id="cfg-llm-model" placeholder="gpt-4o-mini" />
+      </div>
+    </div>
+    <button class="btn-primary" id="save">保存</button>
+    <span id="save-note" class="muted"></span>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const API = "/api/v2/review";
+
+  // ── state（会话队列在页面手里，服务端不存会话状态）──────────────
+  const state = {
+    session: null,      // { practice, list, words:[word_id...] }
+    practice: false,    // 当前是否为归档列表重刷（纯练习）
+    queue: [],          // 待复习 word_id
+    index: 0,
+    card: null,
+    shownAnyCard: false, // 本场是否成功打开过至少一张卡（防整场缺卡空转）
+    exampleAttempted: new Set(), // 已自动尝试生成例句的 word_id（失败不自动重试，防死循环）
+  };
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  // ── 轻量 Markdown 渲染（先整体转义防注入，再按行解析块级 + 行内标记）──
+  function renderMarkdown(src) {
+    const text = String(src ?? "");
+    if (!text.trim()) return "";
+    const lines = escapeHtml(text).split(/\r\n|\r|\n/);
+    const out = [];
+    let i = 0;
+    const inline = s => s
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    while (i < lines.length) {
+      const line = lines[i];
+      const fence = line.match(/^\s*```(.*)$/);
+      if (fence) {
+        i += 1; const buf = [];
+        while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
+        i += 1;
+        out.push(`<pre><code>${buf.join("\n")}</code></pre>`); continue;
+      }
+      const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (heading) { out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`); i += 1; continue; }
+      if (/^\s{0,3}([-*_])\s*(?:\1\s*){2,}$/.test(line)) { out.push("<hr>"); i += 1; continue; }
+      if (/^\s{0,3}>\s?/.test(line)) {
+        const buf = [];
+        while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^\s{0,3}>\s?/, ""));
+        out.push(`<blockquote>${renderMarkdown(buf.join("\n"))}</blockquote>`); continue;
+      }
+      const bullet = line.match(/^(\s*)[-*+]\s+(.*)$/);
+      const numbered = line.match(/^(\s*)\d+[.)]\s+(.*)$/);
+      if (bullet || numbered) {
+        const ordered = !!numbered;
+        const baseIndent = ((bullet || numbered)[1]).length;
+        const items = []; let pending = null;
+        while (i < lines.length) {
+          const m = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          if (m) {
+            const indent = m[1].length;
+            if (indent <= baseIndent + 1) {
+              if (pending) { items[items.length - 1] += pending; pending = null; }
+              items.push(inline(m[3])); i += 1;
+            } else {
+              const sub = []; const subBase = m[1].length;
+              while (i < lines.length) {
+                const s = lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+                if (s) { if (s[1].length >= subBase) { sub.push(lines[i]); i += 1; } else break; }
+                else if (lines[i].trim() === "") break;
+                else if (sub.length && /^\s{2,}\S/.test(lines[i])) { sub.push(lines[i]); i += 1; }
+                else break;
+              }
+              pending = renderMarkdown(sub.join("\n"));
+            }
+          } else if (line.trim() === "" || /^\s{0,3}$/.test(lines[i])) { i += 1; }
+          else if (pending) break;
+          else if (items.length && /^\s{2,}\S/.test(lines[i])) { items[items.length - 1] += " " + inline(lines[i].trim()); i += 1; }
+          else break;
+        }
+        if (pending) items[items.length - 1] += pending;
+        out.push(`<${ordered ? "ol" : "ul"}>${items.map(t => `<li>${t}</li>`).join("")}</${ordered ? "ol" : "ul"}>`); continue;
+      }
+      if (line.trim() === "") { i += 1; continue; }
+      const buf = [line]; i += 1;
+      while (i < lines.length && lines[i].trim() !== ""
+        && !/^\s{0,3}(#{1,6}\s|>|```|[-*+]\s|\d+[.)]\s)/.test(lines[i])) { buf.push(lines[i]); i += 1; }
+      out.push(`<p>${inline(buf.join(" ")).replace(/\s{2,}/g, " ")}</p>`);
+    }
+    return out.join("\n");
+  }
+
+  // ── 小工具 ────────────────────────────────────────────────────
+  async function api(path, options) {
+    const res = await fetch(API + path, Object.assign({ headers: { "Content-Type": "application/json" } }, options));
+    if (!res.ok) {
+      let detail = res.statusText;
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("toast"); el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+  function fmtTime(ms) {
+    if (!ms) return "–";
+    const d = new Date(ms);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  // ── 统计条 ────────────────────────────────────────────────────
+  async function loadStats() {
+    try {
+      const s = await api("/stats");
+      $("s-total").textContent = s.total;
+      $("s-mastered").textContent = s.mastered;
+      $("s-unmastered").textContent = s.unmastered;
+    } catch (e) { /* 统计条失败不阻塞主流程 */ }
+  }
+
+  // ── 侧边栏 ────────────────────────────────────────────────────
+  async function loadSidebar() {
+    const { lists } = await api("/lists");
+    const activeBox = $("sidebar-active");
+    const archivedBox = $("sidebar-archived");
+    activeBox.innerHTML = ""; archivedBox.innerHTML = "";
+    const active = lists.filter(l => l.status === "active");
+    const archived = lists.filter(l => l.status === "archived");
+    if (active.length === 0) {
+      activeBox.innerHTML = '<div class="sidebar-empty">暂无活跃列表</div>';
+    }
+    active.forEach(l => activeBox.appendChild(listButton(l)));
+    if (archived.length === 0) {
+      archivedBox.innerHTML = '<div class="sidebar-empty">还没有归档列表</div>';
+    }
+    archived.forEach(l => archivedBox.appendChild(listButton(l)));
+  }
+  function listButton(l) {
+    const btn = document.createElement("button");
+    btn.className = "list-btn";
+    const current = state.session && state.session.list && state.session.list.id === l.id;
+    if (current) btn.classList.add("active");
+    const pill = l.status === "active"
+      ? `<span class="pill active">剩余 ${l.remaining}</span>`
+      : `<span class="pill archived">${fmtTime(l.archived_at)} · ${l.total} 词</span>`;
+    btn.innerHTML = `<span class="lseq">#${l.seq}</span> ${pill}` +
+      `<span class="lmeta">${l.status === "active" ? `毕业 ${l.graduated}/${l.total}` : "点击重刷（纯练习）"}</span>`;
+    btn.addEventListener("click", () => {
+      if (l.status === "active") startActiveSession();
+      else startPracticeSession(l.id);
+    });
+    return btn;
+  }
+
+  // ── 会话 ──────────────────────────────────────────────────────
+  function showState(name) {
+    ["idle", "active", "done"].forEach(n => $("state-" + n).classList.toggle("hidden", n !== name));
+    // 离开复习会话时清空卡片例句区与右栏（进入会话后由 showCurrent / renderExamplePanel 填充）。
+    if (name !== "active") {
+      state.card = null;
+      $("c-example").innerHTML = ""; $("c-example").className = "";
+      $("c-collocations").innerHTML = "";
+      renderExamplePanel();
+    }
+  }
+
+  async function startActiveSession() {
+    const session = await api("/session");
+    state.practice = false;
+    $("practice-banner").classList.add("hidden");
+    enterSession(session);
+  }
+  async function startPracticeSession(listId) {
+    const session = await api("/session/practice?list_id=" + encodeURIComponent(listId));
+    state.practice = true;
+    $("practice-banner").classList.remove("hidden");
+    enterSession(session);
+  }
+
+  function enterSession(session) {
+    state.session = session;
+    state.queue = (session.words || []).map(w => w.word_id);
+    state.index = 0;
+    state.shownAnyCard = false;
+    state.exampleAttempted = new Set(); // 新一场重新允许自动生成例句
+    if (session.state !== "ready" || state.queue.length === 0) {
+      renderIdle(session);
+      return;
+    }
+    showState("active");
+    loadSidebar();
+    showCurrent();
+  }
+
+  function renderIdle(session) {
+    showState("idle");
+    const reason = session && session.empty_reason;
+    const text = $("idle-text");
+    const start = $("btn-start");
+    const generate = $("btn-generate");
+    start.classList.add("hidden"); generate.classList.add("hidden");
+    if (reason === "noActiveList") {
+      text.textContent = "还没有活跃列表，先生成一个开始复习。";
+      generate.classList.remove("hidden");
+    } else if (reason === "nothingDue") {
+      text.textContent = "活跃列表里今天没有到期的词，稍后再来。";
+      start.classList.remove("hidden");
+      start.textContent = "立即复习（提前）";
+    } else if (reason === "allGraduated") {
+      text.textContent = "这个列表已全部毕业。";
+    } else if (reason === "noSuchList") {
+      text.textContent = "列表不存在。";
+    } else {
+      text.textContent = "暂无可复习的词。";
+    }
+  }
+
+  async function showCurrent() {
+    if (state.index >= state.queue.length) {
+      // 整场一张卡都没打开过（全部指向已删生词）时给明确提示，别假装「复习完成」。
+      if (!state.shownAnyCard) { renderDone("这场没有可复习的词（列表里的词可能已从生词本删除）。"); return; }
+      renderDone(); return;
+    }
+    const wordId = state.queue[state.index];
+    $("progress-text").textContent = `${state.index + 1} / ${state.queue.length}`;
+    $("progress-bar").style.width = `${(state.index / state.queue.length) * 100}%`;
+    $("c-example").textContent = "生成中…";
+    $("c-example").className = "example-loading";
+    $("c-collocations").innerHTML = "";
+    $("c-note").value = "";
+    const card = await api("/card?word_id=" + encodeURIComponent(wordId) +
+      (state.session.list ? "&list_id=" + encodeURIComponent(state.session.list.id) : ""));
+    if (!card) { state.index += 1; showCurrent(); return; }
+    state.shownAnyCard = true;
+    state.card = card;
+    renderCard(card);
+    fetchExample(wordId); // 进词当场新生成例句（不读缓存，每场都不同）
+  }
+
+  function renderCard(card) {
+    $("c-word").textContent = card.word;
+    const ph = card.definition && card.definition.phonetics;
+    $("c-phonetic").textContent = ph ? [ph.uk && "英 " + ph.uk, ph.us && "美 " + ph.us].filter(Boolean).join("   ") : (card.phonetic || "");
+    renderStarBar(card.star, card.graduation_star, card.graduated);
+    const senses = (card.definition && card.definition.senses) || [];
+    const list = $("c-senses"); list.innerHTML = "";
+    if (senses.length === 0) {
+      list.innerHTML = `<li><span class="sense-body"><span class="sense-zh">${escapeHtml(card.translation || "（词典未收录释义）")}</span></span></li>`;
+    }
+    senses.forEach(s => {
+      const li = document.createElement("li");
+      const zh = s.chinese_definition || "";
+      const en = s.definition || "";
+      li.innerHTML = `<span class="sense-num">${escapeHtml(s.number || "")}</span>` +
+        `<span class="sense-body"><span class="sense-zh">${escapeHtml(zh)}</span>` +
+        (zh && en ? `<span class="sense-en">${escapeHtml(en)}</span>` : "") + `</span>`;
+      list.appendChild(li);
+    });
+    $("c-note").value = card.note || ""; // 回显已保存的笔记
+    renderExamplePanel();
+  }
+
+  function renderStarBar(star, max, graduated) {
+    $("c-star-text").textContent = graduated ? "已毕业" : `${star}/${max}`;
+    const bar = $("c-star-bar"); bar.innerHTML = "";
+    for (let i = 1; i <= max; i++) {
+      const seg = document.createElement("i");
+      if (graduated || i <= star) seg.className = i === max ? "grad" : "on";
+      bar.appendChild(seg);
+    }
+  }
+
+  // 例句（含搭配）渲染到主卡片笔记上方；收藏后进右栏。
+  function renderExampleBox(card) {
+    const box = $("c-example");
+    const cols = $("c-collocations");
+    cols.innerHTML = "";
+    if (card.example) {
+      box.className = "example";
+      box.innerHTML = renderMarkdown(card.example) +
+        (card.sentence_chinese ? `<div class="zh">${escapeHtml(card.sentence_chinese)}</div>` : "");
+      (card.collocations || []).forEach(c => {
+        const item = document.createElement("span");
+        item.className = "collocation-item";
+        item.innerHTML = `<span class="pill collocation">${escapeHtml(c.text)}</span>` +
+          (c.chinese ? `<span class="collocation-zh">${escapeHtml(c.chinese)}</span>` : "");
+        cols.appendChild(item);
+      });
+    } else {
+      box.className = "example-empty";
+      // 生成失败（返回空）时把后端给的具体原因显示出来（如「HTTP 429：限流」），
+      // 不再自动重试（防 renderExample→fetchExample 死循环）。
+      const why = card.reason ? "（" + card.reason + "）" : "";
+      box.textContent = "例句生成失败" + why + "，点「↻ 重新生成」再试。";
+    }
+  }
+
+  // ── 例句按需生成（进词当场新生成，不读缓存，每场都不同）──────────
+  function fetchExample(wordId) {
+    // 已尝试过（含失败）不自动重试——失败时 renderExampleBox 会再看到空例句，
+    // 若不挡就会 renderExampleBox→fetchExample 无限循环。手动「重新生成」不受此限。
+    if (state.exampleAttempted.has(wordId)) return;
+    state.exampleAttempted.add(wordId);
+    const listId = state.session && state.session.list ? state.session.list.id : null;
+    api("/example", { method: "POST", body: JSON.stringify({ word_id: wordId, list_id: listId }) })
+      .then(example => {
+        if (state.card && state.card.word_id === wordId) {
+          state.card.example = example.example;
+          state.card.sentence_chinese = example.sentence_chinese;
+          state.card.collocations = example.collocations;
+          state.card.reason = example.reason || "";
+          renderExampleBox(state.card);
+        }
+      })
+      .catch(() => {});
+  }
+
+  // ── 例句重新生成（手动重试；每次都真调 LLM，不读缓存）────────────
+  let exampleRegenerating = false;
+  async function regenerateExample() {
+    if (!state.card || exampleRegenerating) return;
+    exampleRegenerating = true;
+    const btn = $("btn-regen-example");
+    const wordId = state.card.word_id;
+    state.exampleAttempted.delete(wordId); // 手动重试：解除自动重试的封锁
+    btn.disabled = true; btn.textContent = "生成中…";
+    $("c-example").className = "example-loading";
+    $("c-example").textContent = "正在重新生成例句…";
+    const listId = state.session && state.session.list ? state.session.list.id : null;
+    try {
+      const example = await api("/example", { method: "POST", body: JSON.stringify({ word_id: wordId, list_id: listId }) });
+      if (state.card && state.card.word_id === wordId) {
+        state.card.example = example.example;
+        state.card.sentence_chinese = example.sentence_chinese;
+        state.card.collocations = example.collocations;
+        state.card.reason = example.reason || "";
+        renderExampleBox(state.card);
+      }
+      if (!example.example) toast("例句生成失败：" + (example.reason || "请稍后再试"));
+    } catch (e) {
+      toast("例句生成失败：" + e.message);
+      if (state.card && state.card.word_id === wordId) {
+        $("c-example").className = "example-empty";
+        $("c-example").textContent = "例句生成失败，点「重新生成」再试。";
+      }
+    } finally {
+      exampleRegenerating = false;
+      btn.disabled = false; btn.textContent = "↻ 重新生成";
+    }
+  }
+
+  // ── 收藏当前例句到右栏（例句+中文+搭配打包存一条，与笔记无关）──
+  async function favoriteExample() {
+    if (!state.card) return;
+    const card = state.card;
+    if (!card.example) { toast("例句还没生成，无法收藏"); return; }
+    let text = [card.example, card.sentence_chinese].filter(Boolean).join("\n\n");
+    (card.collocations || []).forEach(c => { text += `\n- **${c.text}**${c.chinese ? " — " + c.chinese : ""}`; });
+    try {
+      await api("/annotations", {
+        method: "POST",
+        body: JSON.stringify({ word_id: card.word_id, kind: "example", content: text, list_id: state.session.list ? state.session.list.id : null }),
+      });
+      toast("已收藏到右栏");
+      await reloadAnnotations();
+    } catch (e) { toast("收藏失败：" + e.message); }
+  }
+
+  async function reloadAnnotations() {
+    if (!state.card) return;
+    const { annotations } = await api("/annotations?word_id=" + encodeURIComponent(state.card.word_id));
+    state.card.annotations = annotations;
+    renderExamplePanel();
+  }
+
+  // ── 最右栏：收藏的例句（倒序、不限量、每条可删）────────────────
+  function renderExamplePanel() {
+    const wordBox = $("ep-word");
+    const list = $("ep-list");
+    const card = state.card;
+    if (!card) { wordBox.textContent = ""; list.innerHTML = '<div class="muted small">进入复习后，这里显示当前单词收藏的例句。</div>'; return; }
+    wordBox.innerHTML = "当前单词：<strong>" + escapeHtml(card.word) + "</strong>";
+    const favs = (card.annotations || []).filter(a => a.kind === "example");
+    if (favs.length === 0) {
+      list.innerHTML = '<div class="muted small">这个单词还没有收藏的例句。点例句区的「☆ 收藏」。</div>';
+      return;
+    }
+    list.innerHTML = favs.map(a =>
+      `<div class="fav-example"><div class="ep-actions"><button class="btn-ghost del" data-del="${escapeHtml(a.id)}">删除</button></div>` +
+      `<div class="md">${renderMarkdown(a.content)}</div></div>`
+    ).join("");
+    list.querySelectorAll("[data-del]").forEach(btn => btn.addEventListener("click", async () => {
+      try {
+        await api("/annotations/" + btn.dataset.del, { method: "DELETE" });
+        toast("已删除");
+        reloadAnnotations();
+      } catch (e) { toast("删除失败：" + e.message); }
+    }));
+  }
+
+  // ── 笔记：失焦自动保存（整体覆盖写，与收藏的例句无关）──────────
+  async function saveNote() {
+    if (!state.card) return;
+    const text = $("c-note").value;
+    if (text === (state.card.note || "")) return; // 没改动不发请求
+    try {
+      await api("/word/note", {
+        method: "PATCH",
+        body: JSON.stringify({ word_id: state.card.word_id, note: text }),
+      });
+      state.card.note = text;
+      toast("笔记已保存");
+    } catch (e) { toast("笔记保存失败：" + e.message); }
+  }
+
+  async function rate(rating) {
+    if (!state.card) return;
+    const wordId = state.card.word_id;
+    const nextId = state.queue[state.index + 1] || null;
+    try {
+      await api("/rate", {
+        method: "POST",
+        body: JSON.stringify({
+          word_id: wordId, rating,
+          list_id: state.session.list ? state.session.list.id : null,
+          next_word_id: nextId,
+        }),
+      });
+    } catch (e) { toast("评分失败：" + e.message); return; }
+    state.index += 1;
+    showCurrent();
+  }
+
+  async function master() {
+    if (!state.card) return;
+    try {
+      await api("/master", {
+        method: "POST",
+        body: JSON.stringify({ word_id: state.card.word_id, list_id: state.session.list ? state.session.list.id : null }),
+      });
+      toast("已掌握，该词毕业归档");
+      state.index += 1;
+      showCurrent();
+      loadStats();
+    } catch (e) { toast("操作失败：" + e.message); }
+  }
+
+  function renderDone(customText) {
+    showState("done");
+    const practiced = state.practice;
+    $("done-text").textContent = customText ||
+      (practiced ? "重刷完成（纯练习，进度未变）" : "本组复习完成");
+    loadStats(); loadSidebar();
+  }
+
+  // ── 新列表 / 设置 ─────────────────────────────────────────────
+  async function generateList() {
+    try {
+      const result = await api("/lists", { method: "POST", body: "{}" });
+      if (result.created) {
+        toast(`新列表 #${result.list.seq}：收 ${result.actual} 词`);
+        await loadSidebar(); await startActiveSession();
+      } else if (result.reason === "activeExists") {
+        toast("已有活跃列表");
+      } else {
+        toast("没有可抽的词（生词本为空或都已毕业）");
+      }
+    } catch (e) { toast("生成失败：" + e.message); }
+  }
+
+  async function openSettings() {
+    const cfg = await api("/config");
+    const qh = cfg.quiet_hours || {};
+    const llm = cfg.llm || {};
+    $("cfg-list-size").value = cfg.list_size;
+    $("cfg-enabled").checked = !!cfg.enabled;
+    $("cfg-qh-enabled").checked = qh.enabled !== false;
+    $("cfg-qh-start").value = qh.start || "23:00";
+    $("cfg-qh-end").value = qh.end || "08:00";
+    $("cfg-generate-example").checked = cfg.generate_example !== false;
+    $("cfg-llm-base").value = llm.base_url || "";
+    $("cfg-llm-key").value = llm.api_key || "";
+    $("cfg-llm-model").value = llm.model || "";
+    $("save-note").textContent = "";
+    $("settings-dialog").showModal();
+  }
+  async function saveSettings() {
+    const listSize = parseInt($("cfg-list-size").value, 10);
+    try {
+      await api("/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          list_size: listSize,
+          enabled: $("cfg-enabled").checked,
+          quiet_hours: {
+            enabled: $("cfg-qh-enabled").checked,
+            start: $("cfg-qh-start").value,
+            end: $("cfg-qh-end").value,
+          },
+          generate_example: $("cfg-generate-example").checked,
+          llm: {
+            base_url: $("cfg-llm-base").value.trim(),
+            api_key: $("cfg-llm-key").value.trim(),
+            model: $("cfg-llm-model").value.trim(),
+          },
+        }),
+      });
+      $("save-note").textContent = "已保存";
+      toast("设置已保存");
+    } catch (e) { $("save-note").textContent = "保存失败：" + e.message; }
+  }
+
+  // ── 事件绑定 ──────────────────────────────────────────────────
+  $("btn-speak").addEventListener("click", () => {
+    if (!state.card || !window.speechSynthesis) { toast("当前浏览器不支持朗读"); return; }
+    const utter = new SpeechSynthesisUtterance(state.card.word);
+    utter.lang = "en-US";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+  });
+  $("btn-start").addEventListener("click", () => state.practice ? startPracticeSession(state.session.list.id) : startActiveSession());
+  $("btn-generate").addEventListener("click", generateList);
+  $("btn-new-list").addEventListener("click", generateList);
+  $("btn-settings").addEventListener("click", openSettings);
+  $("btn-close-settings").addEventListener("click", () => $("settings-dialog").close());
+  $("save").addEventListener("click", saveSettings);
+  $("btn-quit").addEventListener("click", () => { state.session = null; showState("idle"); $("idle-text").textContent = "已结束本组复习。"; });
+  $("btn-done-home").addEventListener("click", async () => { state.session = null; await startActiveSession(); });
+  $("btn-remember").addEventListener("click", () => rate("remembered"));
+  $("btn-forgot").addEventListener("click", () => rate("forgotten"));
+  $("btn-master").addEventListener("click", master);
+  $("btn-fav-example").addEventListener("click", favoriteExample);
+  $("btn-regen-example").addEventListener("click", regenerateExample);
+  $("c-note").addEventListener("blur", saveNote);
+
+  // ── 启动 ──────────────────────────────────────────────────────
+  (async function init() {
+    await Promise.all([loadStats(), loadSidebar()]);
+    try { await startActiveSession(); }
+    catch (e) { $("idle-text").textContent = "加载失败：" + e.message; }
+  })();
+})();
+</script>
+</body>
+</html>

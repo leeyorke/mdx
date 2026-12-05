@@ -699,6 +699,19 @@ def get_card(word_id: Optional[str] = None) -> Optional[dict[str, Any]]:
 
     if word_id:
         entry = schedule.get(word_id)
+        if entry is None:
+            # word_id 不在复习队列里：多半是个还没建档的生词（is_new，首次评分
+            # 才进 review_schedule）。直接从生词本取来组卡，别让会话在这里断掉。
+            # 否则 rate 返回的「下一张」是空、前端 advance() 逐个取卡也全空，
+            # 整组会在第一张评分后就提前结束（表现为「完成！本次复习了 N 个词」，
+            # 其实一张都没走完）。词不在生词本（历史遗留/已删除）时无从组卡，
+            # 保持返回 None。
+            word = get_word(word_id)
+            if not word:
+                return None
+            return build_card_data(
+                _new_word_to_card(word), count_pending_entries(schedule)
+            )
     else:
         entry = pick_next_pending_entry(schedule)
 

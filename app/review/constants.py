@@ -200,3 +200,40 @@ WRITING_CORRECTION_TYPES: tuple[str, ...] = (
 #: 内联高亮标记：用对了（绿）/ 有错（红）。
 WRITING_SPAN_GOOD = "good"
 WRITING_SPAN_ERROR = "error"
+
+
+# ── 复习系统 v2（列表制 + 单词级毕业制）───────────────────────────────
+# v2 用独立新表（review_lists / review_list_items / review_annotations），
+# 与 v1 的全局队列（review_schedule）数据层隔离。以下常量只服务 v2。
+
+#: v2 艾宾浩斯阶梯（分钟）——``stage`` 决定下次隔多久：stage=0 隔 2 时、
+#: stage=6 隔 4 天。微调直接改这一行。
+#:
+#:   2时   5时   12时   1天    2天    3天    4天
+SRS_INTERVALS_MINUTES_V2: tuple[int, ...] = (
+    120,   # 2 小时
+    300,   # 5 小时
+    720,   # 12 小时
+    1440,  # 1 天
+    2880,  # 2 天
+    4320,  # 3 天
+    5760,  # 4 天
+)
+
+#: v2 阶梯的最高档位（``len(SRS_INTERVALS_MINUTES_V2) - 1`` = 6，共 7 档）。
+MAX_STAGE_V2 = len(SRS_INTERVALS_MINUTES_V2) - 1
+
+#: 毕业星级：``star`` 达到这个值（或点「已掌握」）该词即毕业归档，
+#: 从此不再进任何新列表、不再排期。
+GRADUATION_STAR = 15
+
+#: v2 默认配置：每个复习列表收多少词。
+DEFAULT_LIST_SIZE_V2 = 20
+
+#: 「已掌握」写进生词本的标记文本（毕业时记一次，作为生词本侧的掌握标记）。
+#: 同时会写 ``vocabulary_words.mastered_at`` 时间戳，供统计与取词排除用。
+V2_MASTERED_NOTE = "已掌握（复习 v2 毕业）"
+
+#: v2 通知点击后打开的页面。v2 是独立分支，通知地址指向自己的 ``/review/v2``，
+#: 不复用 v1 的 ``REVIEW_PAGE_URL``（``/review``）。
+V2_REVIEW_PAGE_URL = "http://127.0.0.1:4080/review/v2"

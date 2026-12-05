@@ -12,6 +12,7 @@ from app import eudic
 from app.eudic_api import router as eudic_router
 from app.goldendict import start_embedded_watcher, stop_embedded_watcher
 from app.review.api import router as review_router
+from app.review.api_v2 import router as review_v2_router
 from app.review.scheduler import scheduler as review_scheduler
 from app.vocabulary import (
     add_word,
@@ -67,6 +68,9 @@ app = FastAPI(
 
 # 复习提醒（艾宾浩斯主动复习）：REST 接口 + /review 复习页面
 app.include_router(review_router)
+
+# 复习系统 v2（列表制 + 单词级毕业制）：独立接口 + /review/v2 页面
+app.include_router(review_v2_router)
 
 # 欧路生词本接入：配置、同步、写回
 app.include_router(eudic_router)
