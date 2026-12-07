@@ -195,6 +195,7 @@ v2 是**独立分支**：提醒开关、免打扰、每日配额、LLM 例句配
 | GET  | `/api/v2/review/lists` | 列出列表（active/archived，侧边栏用） |
 | GET  | `/api/v2/review/lists/{id}` | 列表详情 + 剩余/毕业词 |
 | GET  | `/api/v2/review/session` | active 列表今日到期词 + 首张卡 |
+| GET  | `/api/v2/review/session/early` | active 列表**提前复习**会话（纯练习：拉全部未毕业词走一遍，不动 star/stage/到期/不进提醒） |
 | GET  | `/api/v2/review/session/practice?list_id=` | 归档列表重刷会话（纯练习） |
 | GET  | `/api/v2/review/card?word_id=` | 单卡（全释义 + 缓存例句 + 该词注释） |
 | POST | `/api/v2/review/rate` | 评分 `{list_id, word_id, rating}`，返回下一张 |

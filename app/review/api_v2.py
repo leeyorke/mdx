@@ -66,6 +66,10 @@ class V2RatePayload(BaseModel):
     next_word_id: Optional[str] = Field(
         None, description="会话里的下一个生词 ID；传了就连同它的卡片一起返回"
     )
+    practice: bool = Field(
+        False,
+        description="纯练习评分（活跃列表提前复习用）：只刷次数/时间，不动 star/stage/到期",
+    )
 
 
 class V2MasterPayload(BaseModel):
@@ -161,6 +165,19 @@ async def get_v2_practice_session(list_id: str = Query(..., description="列表 
     return service_v2.build_practice_session(list_id)
 
 
+@router.get(
+    "/api/v2/review/session/early",
+    summary="活跃列表提前复习会话（纯练习）",
+    description=(
+        "活跃列表今天没有到期词、但想现在再练一组时用。拉出活跃列表里全部未毕业的词"
+        "（按到期时间升序，最多 list_size 个）走一遍。纯练习：只刷生词本复习次数/时间，"
+        "不动 star / stage / 到期时间 / 不进提醒。"
+    ),
+)
+async def get_v2_early_session():
+    return service_v2.build_early_session()
+
+
 # ── 卡片 / 例句 / 评分 / 已掌握 ─────────────────────────────────────
 
 
@@ -226,6 +243,7 @@ async def rate_v2_word(payload: V2RatePayload = Body(...)):
             payload.rating,
             list_id=payload.list_id,
             next_word_id=payload.next_word_id,
+            practice=payload.practice,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

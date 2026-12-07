@@ -360,6 +360,63 @@ def build_practice_session(list_id: str, now: Optional[int] = None) -> dict[str,
     }
 
 
+def build_early_session(now: Optional[int] = None) -> dict[str, Any]:
+    """组装**活跃列表**的「提前复习」纯练习会话。
+
+    活跃列表今天没有到期词（``nothingDue``）但用户想现在再练一组时用：把活跃
+    列表里**全部未毕业的词**（按到期时间升序，最多 ``list_size`` 个）拉出来走
+    一遍。**纯练习**——只刷生词本 ``review_count`` / ``last_reviewed_at``，
+    **不动 star / stage / 到期时间 / 不进提醒**（提前练不加速毕业、不打乱 SRS
+    节奏，与归档列表重刷同口径）。
+
+    与 :func:`build_session`（只返回今日到期词）的区别：那个是「今天该复习的量」，
+    这个是「我想现在把整张列表再过一遍」。返回形状与 ``build_session`` 一致，
+    额外带 ``early=True`` 供前端标注。
+    """
+    now = now if now is not None else _now_ms()
+    active = store_v2.get_active_list()
+    if not active:
+        return {
+            "state": "empty",
+            "empty_reason": "noActiveList",
+            "list": None,
+            "words": [],
+            "first_card": None,
+            "practice": True,
+            "early": True,
+        }
+
+    # 活跃列表同样可能残留孤儿词条（生词本删过词），先清掉再重刷。
+    store_v2.prune_orphan_items(active["id"])
+
+    size = int(active.get("size") or store_v2.load_config().get("list_size", 20))
+    items = [
+        item
+        for item in store_v2.list_items(active["id"])
+        if not item.get("graduated")
+    ][: max(1, size)]
+    words = [
+        {
+            "word_id": item["word_id"],
+            "word": item.get("word", ""),
+            "star": item.get("star", 1),
+            "stage": item.get("stage", 0),
+            "graduated": bool(item.get("graduated")),
+        }
+        for item in items
+    ]
+    first_card = build_card(words[0]["word_id"], active["id"]) if words else None
+    return {
+        "state": "ready" if words else "empty",
+        "empty_reason": None if words else "allGraduated",
+        "list": _list_summary(active),
+        "words": words,
+        "first_card": first_card,
+        "practice": True,
+        "early": True,
+    }
+
+
 def _next_due_at(list_id: str) -> Optional[int]:
     """列表里下一个到期时刻（未毕业词）；没有则 ``None``。"""
     dues = [
@@ -512,6 +569,7 @@ def rate_word(
     *,
     list_id: Optional[str] = None,
     next_word_id: Optional[str] = None,
+    practice: bool = False,
 ) -> Optional[dict[str, Any]]:
     """记录一次评分（``remembered`` / ``forgotten``），返回下一张卡片。
 
@@ -519,7 +577,9 @@ def rate_word(
     - **忘了**：star −1（下限 1）、stage 重置 0，按最近间隔很快再见；
     - 同时刷 ``review_count`` / ``last_rated_at``，并回写生词本记账；
     - star 达 15 → 毕业（生词本记「已掌握」），从复习流移除；
-    - **纯练习**（归档列表）不在此路径：走 :func:`practice_rate`，不动进度。
+    - **纯练习**（归档列表重刷 / 活跃列表提前复习）不在此路径：走
+      :func:`practice_rate`，不动进度。``practice=True`` 或列表本身已归档都会
+      转纯练习——前者供「提前复习」显式声明，后者保持归档重刷的旧行为。
     """
     if rating not in ("remembered", "forgotten"):
         raise ValueError("评分只能是 remembered 或 forgotten")
@@ -530,8 +590,7 @@ def rate_word(
         return None
 
     lst = store_v2.get_list(item["list_id"])
-    practice = bool(lst and lst["status"] == "archived")
-    if practice:
+    if practice or bool(lst and lst["status"] == "archived"):
         return practice_rate(word_id, list_id=item["list_id"], next_word_id=next_word_id)
 
     star = _clamp_star(int(item.get("star", 1)))
@@ -813,6 +872,7 @@ def get_status() -> dict[str, Any]:
 __all__ = [
     "add_annotation",
     "build_card",
+    "build_early_session",
     "build_practice_session",
     "build_session",
     "delete_annotation",

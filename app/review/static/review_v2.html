@@ -364,8 +364,9 @@
 
   // ── state（会话队列在页面手里，服务端不存会话状态）──────────────
   const state = {
-    session: null,      // { practice, list, words:[word_id...] }
-    practice: false,    // 当前是否为归档列表重刷（纯练习）
+    session: null,      // { practice, early, list, words:[word_id...] }
+    practice: false,    // 当前是否为纯练习（归档重刷 / 活跃列表提前复习）
+    early: false,       // 当前是否为活跃列表「提前复习」（纯练习的一种）
     queue: [],          // 待复习 word_id
     index: 0,
     card: null,
@@ -529,12 +530,24 @@
   async function startActiveSession() {
     const session = await api("/session");
     state.practice = false;
+    state.early = false;
     $("practice-banner").classList.add("hidden");
     enterSession(session);
   }
   async function startPracticeSession(listId) {
     const session = await api("/session/practice?list_id=" + encodeURIComponent(listId));
     state.practice = true;
+    state.early = false;
+    $("practice-banner").textContent = "复习已归档列表（纯练习：只刷次数/时间，不改变进度）";
+    $("practice-banner").classList.remove("hidden");
+    enterSession(session);
+  }
+  // 活跃列表「提前复习」：今天没有到期词也能把整张列表再过一遍（纯练习，不动进度）。
+  async function startEarlySession() {
+    const session = await api("/session/early");
+    state.practice = true;
+    state.early = true;
+    $("practice-banner").textContent = "提前复习活跃列表（纯练习：只刷次数/时间，不改变进度/到期时间）";
     $("practice-banner").classList.remove("hidden");
     enterSession(session);
   }
@@ -561,6 +574,9 @@
     const start = $("btn-start");
     const generate = $("btn-generate");
     start.classList.add("hidden"); generate.classList.add("hidden");
+    // 空闲页唯一可点的开始按钮就是「立即复习（提前）」：必须在渲染时就置位 state.early，
+    // 否则点击事件里 state.early/practice 都是 false，会误走 startActiveSession()（/session 仍为空）→ 按钮空转。
+    state.early = (reason === "nothingDue");
     if (reason === "noActiveList") {
       text.textContent = "还没有活跃列表，先生成一个开始复习。";
       generate.classList.remove("hidden");
@@ -786,6 +802,7 @@
           word_id: wordId, rating,
           list_id: state.session.list ? state.session.list.id : null,
           next_word_id: nextId,
+          practice: state.practice, // 纯练习（归档重刷 / 活跃列表提前复习）不动进度
         }),
       });
     } catch (e) { toast("评分失败：" + e.message); return; }
@@ -880,13 +897,17 @@
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utter);
   });
-  $("btn-start").addEventListener("click", () => state.practice ? startPracticeSession(state.session.list.id) : startActiveSession());
+  $("btn-start").addEventListener("click", () => {
+    if (state.early) startEarlySession();
+    else if (state.practice) startPracticeSession(state.session.list.id);
+    else startActiveSession();
+  });
   $("btn-generate").addEventListener("click", generateList);
   $("btn-new-list").addEventListener("click", generateList);
   $("btn-settings").addEventListener("click", openSettings);
   $("btn-close-settings").addEventListener("click", () => $("settings-dialog").close());
   $("save").addEventListener("click", saveSettings);
-  $("btn-quit").addEventListener("click", () => { state.session = null; showState("idle"); $("idle-text").textContent = "已结束本组复习。"; });
+  $("btn-quit").addEventListener("click", () => { state.session = null; state.practice = false; state.early = false; showState("idle"); $("idle-text").textContent = "已结束本组复习。"; });
   $("btn-done-home").addEventListener("click", async () => { state.session = null; await startActiveSession(); });
   $("btn-remember").addEventListener("click", () => rate("remembered"));
   $("btn-forgot").addEventListener("click", () => rate("forgotten"));
