@@ -6,8 +6,10 @@
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/` | API 信息 |
-| `GET` | `/api/word/{word}` | 查询单词完整释义（结构化 JSON） |
-| `GET` | `/api/search?q=前缀&limit=20` | 按前缀模糊搜索单词 |
+| `GET` | `/api/word/{word}` | 查询单词完整释义（结构化 JSON，OALD 英汉） |
+| `GET` | `/api/search?q=前缀&limit=20` | 按前缀模糊搜索单词（OALD） |
+| `GET` | `/api/ldoce6/word/{word}?full=false` | LDOCE6 英英查词（朗文第 6 版英英版，纯英英，无中文字段） |
+| `GET` | `/api/ldoce6/search?q=前缀&limit=20` | LDOCE6 英英前缀搜索 |
 | `POST` | `/api/vocabulary` | 添加生词到生词本 |
 | `GET` | `/api/vocabulary?limit=20&offset=0&sortBy=createdAt&sortOrder=desc&search=` | 分页查询生词本 |
 | `GET` | `/api/vocabulary/{word_id}` | 查看生词详情 |
@@ -242,6 +244,92 @@
   "count": 10
 }
 ```
+
+### `GET /api/ldoce6/word/{word}`
+> LDOCE6 英英查词（朗文当代高级英语辞典第 6 版 英英版，**纯英英，响应不含任何中文字段**）
+
+查询 `run`（多词性 + 词频 + 释义，节选）。同形词合并在同一条 entry 内一次返回全部词性；
+大小写智能回退（先精确匹配原词保住 `China` 专名，未命中再退小写 `RUN` → `run`）；
+自动跟随词典内部 `@@@LINK=` 变体重定向。
+
+- `frequency.stars` 为朗文词频点数（1–3，对应 `●●●`）；`spoken`/`written` 为口语/书面
+  频率等级（如 `S1`/`W1`）；`academic` 为学术词表标记（`AWL` 或缺省）。
+- 音标 / 发音地址为朗文原始 `sound://` 协议，客户端需自行适配播放。
+- 默认裁剪 `EXAMPLES FROM THE CORPUS`、`EXAMPLES FROM OTHER DICTIONARIES` 等大块内容；
+  传 `full=true` 取全量（额外返回 `popups` 字段）。
+- 字段均为可选：该词条缺某项（如 `hello` 无 `verb_table`）时**不返回该键**。
+
+```json
+{
+  "headword": "run",
+  "pos": "verb | noun",
+  "phonetics": {
+    "brE": "/rʌn/"
+  },
+  "audio": {
+    "brE": "sound://hwd/bre/5/run_n0205.mp3",
+    "amE": "sound://hwd/ame/f/run1.mp3"
+  },
+  "frequency": {
+    "stars": 3,
+    "spoken": "S1",
+    "written": "W1"
+  },
+  "senses": [
+    {
+      "pos": "verb",
+      "number": "1",
+      "signpost": "move quickly using your legs",
+      "definition": "to move quickly using your legs",
+      "register": "not polite",
+      "examples": [
+        { "text": "I ran down the stairs as fast as I could.", "audio": "sound://exa/ame/8/laad3exa_71758.mp3" }
+      ],
+      "collocations": []
+    }
+  ],
+  "phrasal_verbs": [
+    "run across somebody/something",
+    "run after somebody/something"
+  ],
+  "word_origin": "Origin: Old English rinnan",
+  "verb_table": {
+    "simple_form": "run",
+    "past": "ran",
+    "past_participle": "run",
+    "present_participle": "running"
+  }
+}
+```
+
+**失败（404）**
+
+```json
+{ "detail": "未找到单词 'zzzznotaword' 的释义" }
+```
+
+### `GET /api/ldoce6/search?q=前缀&limit=20`
+> LDOCE6 英英前缀搜索（仅前缀匹配，走索引，不做模糊/容错/拼写纠错）
+
+```json
+{
+  "query": "aban",
+  "results": [
+    "abandon",
+    "abandon a pretence",
+    "abandon ship",
+    "abandon to",
+    "abandon/give up/drop a pretence",
+    "abandoned",
+    "abandonment",
+    "abandonware"
+  ],
+  "count": 8
+}
+```
+
+> `count` 为本次实际返回条数（受 `limit` 约束），非全量匹配总数。结果可能包含
+> 多词短语（如 `run a bath`）与变体词形。
 
 ### `POST /api/vocabulary`
 

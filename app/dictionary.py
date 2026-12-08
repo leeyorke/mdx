@@ -1,8 +1,16 @@
-"""字典查询模块 - 封装查询和解析逻辑"""
+"""字典查询模块 - 封装查询和解析逻辑
+
+paraphrase 字段支持两种存储格式（见 app/mdx_codec.py）：
+- 明文 TEXT（旧库 oaldpe.db / oxford.db / CALD4.db）
+- zlib 压缩 BLOB（新库，由 script/import_mdx_compressed.py 生成）
+读取时统一走 decode_value() 自适应解压，调用方无感。
+"""
 
 import sqlite3
 from bs4 import BeautifulSoup
 from pathlib import Path
+
+from app.mdx_codec import decode_value
 
 
 def _get_db_path() -> str:
@@ -138,7 +146,7 @@ def query_word(word: str) -> dict | None:
         conn.close()
         return None
 
-    paraphrase = result[1]
+    paraphrase = decode_value(result[1])
 
     # 处理重定向
     if paraphrase.startswith("@@@LINK="):
@@ -151,7 +159,7 @@ def query_word(word: str) -> dict | None:
             conn.close()
             return None
 
-        paraphrase = result[1]
+        paraphrase = decode_value(result[1])
 
     conn.close()
 

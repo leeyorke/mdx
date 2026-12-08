@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, Path, Body
 from pydantic import BaseModel, Field
 
 from app.dictionary import query_word, search_words
+from app.ldoce6 import query_word_en, search_words_en
 from app import eudic
 from app.eudic_api import router as eudic_router
 from app.goldendict import start_embedded_watcher, stop_embedded_watcher
@@ -237,6 +238,12 @@ class WordEntryResponse(BaseModel):
     model_config = {"extra": "allow"}
 
 
+class Ldoce6EntryResponse(BaseModel):
+    """LDOCE6 英英词条响应。字段全部可选、缺则不返回该键，故用 extra=allow 放行任意结构。"""
+
+    model_config = {"extra": "allow"}
+
+
 class SearchResponse(BaseModel):
     query: str = Field(description="搜索关键词")
     results: List[str] = Field(description="匹配结果列表")
@@ -265,6 +272,8 @@ class SearchResponse(BaseModel):
                                 "endpoints": {
                                     "查找单词": "GET /api/word/{word}",
                                     "搜索单词": "GET /api/search?q=前缀",
+                                    "LDOCE6 英英查词": "GET /api/ldoce6/word/{word}",
+                                    "LDOCE6 英英搜索": "GET /api/ldoce6/search?q=前缀",
                                     "添加生词": "POST /api/vocabulary",
                                     "查询生词": "GET /api/vocabulary",
                                     "查看生词": "GET /api/vocabulary/{word_id}",
@@ -290,6 +299,8 @@ async def root():
         "endpoints": {
             "查找单词": "GET /api/word/{word}",
             "搜索单词": "GET /api/search?q=前缀",
+            "LDOCE6 英英查词": "GET /api/ldoce6/word/{word}",
+            "LDOCE6 英英搜索": "GET /api/ldoce6/search?q=前缀",
             "添加生词": "POST /api/vocabulary",
             "查询生词": "GET /api/vocabulary",
             "查看生词": "GET /api/vocabulary/{word_id}",
@@ -415,6 +426,168 @@ async def search(
 ):
     """按前缀模糊搜索单词"""
     results = search_words(q.lower(), limit)
+    return {"query": q, "results": results, "count": len(results)}
+
+
+# ── LDOCE6 英英词典（朗文当代高级英语辞典第 6 版 英英版，纯英英） ─────────
+
+
+@app.get(
+    "/api/ldoce6/word/{word}",
+    summary="LDOCE6 英英单词查询",
+    description=(
+        "查询指定单词在朗文当代高级英语辞典第 6 版（英英版）中的完整英英释义，"
+        "返回词头、音标、英美发音、词频、逐条释义（路标/例句/搭配/语域）、短语动词、"
+        "词源、动词变位表。同形词（run 的 verb/noun）合并在同一条 entry 内一次返回。"
+        "大小写智能回退：先精确匹配原词（保住 China 专名），未命中再退小写（RUN → run）。"
+        "自动跟随词典内部 @@@LINK= 变体重定向。**纯英英**，响应不含任何中文字段。"
+    ),
+    tags=["LDOCE6"],
+    response_model=Ldoce6EntryResponse,
+    responses={
+        404: {
+            "description": "单词未找到",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "未找到单词 'zzzznotaword' 的释义"}
+                }
+            },
+        },
+        200: {
+            "description": "查询成功",
+            "content": {
+                "application/json": {
+                    "examples": {
+                        "normal": {
+                            "summary": "查 run（多词性 + 词频 + 释义，节选）",
+                            "value": {
+                                "headword": "run",
+                                "pos": "verb | noun",
+                                "phonetics": {"brE": "/rʌn/"},
+                                "audio": {
+                                    "brE": "sound://hwd/bre/5/run_n0205.mp3",
+                                    "amE": "sound://hwd/ame/f/run1.mp3",
+                                },
+                                "frequency": {
+                                    "stars": 3,
+                                    "spoken": "S1",
+                                    "written": "W1",
+                                },
+                                "senses": [
+                                    {
+                                        "pos": "verb",
+                                        "number": "1",
+                                        "signpost": "move quickly using your legs",
+                                        "definition": "to move quickly using your legs",
+                                        "register": None,
+                                        "examples": [
+                                            {"text": "She ran to meet him.", "audio": None}
+                                        ],
+                                        "collocations": [],
+                                    }
+                                ],
+                                "phrasal_verbs": [
+                                    "run across somebody/something",
+                                    "run after somebody/something",
+                                ],
+                                "word_origin": "Origin: Old English rinnan",
+                                "verb_table": {
+                                    "simple_form": "run",
+                                    "past": "ran",
+                                    "past_participle": "run",
+                                    "present_participle": "running",
+                                },
+                            },
+                        }
+                    },
+                }
+            },
+        },
+    },
+)
+async def get_ldoce6_word_endpoint(
+    word: str = Path(..., description="要查询的单词（服务端不做 .lower() 预处理）", examples=[{"value": "run"}]),
+    full: bool = Query(
+        False,
+        description="true 时返回未裁剪全量结构（含语料例句等大块内容）；false 裁剪大块",
+    ),
+):
+    """查询 LDOCE6 英英释义（大小写智能回退 + @@@LINK 跟随）
+
+    注意：不要预先 .lower()——LDOCE6 专名与普通词各有独立键（China/china），
+    必须先原词精确查、未命中再退小写，由 query_word_en 内部处理。
+    """
+    result = query_word_en(word, full=full)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"未找到单词 '{word}' 的释义")
+    return result or {}
+
+
+@app.get(
+    "/api/ldoce6/search",
+    summary="LDOCE6 英英单词前缀搜索",
+    description=(
+        "按前缀在朗文英英词典中搜索单词，返回匹配的单词列表。仅做前缀匹配"
+        "（LIKE 'prefix%'），走索引，不做模糊/容错/拼写纠错。用于输入联想、"
+        "拼写不确定时的词形发现（如 aban → abandon / abandoned / abandonment …）。"
+    ),
+    tags=["LDOCE6"],
+    response_model=SearchResponse,
+    responses={
+        422: {
+            "description": "参数验证失败",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": [
+                            {
+                                "loc": ["query", "q"],
+                                "msg": "field required",
+                                "type": "value_error.missing",
+                            }
+                        ]
+                    }
+                }
+            },
+        },
+        200: {
+            "description": "搜索成功",
+            "content": {
+                "application/json": {
+                    "examples": {
+                        "normal": {
+                            "summary": "搜 aban",
+                            "value": {
+                                "query": "aban",
+                                "results": [
+                                    "abandon",
+                                    "abandoned",
+                                    "abandonment",
+                                    "abandon ship",
+                                    "abandon to",
+                                    "abandonware",
+                                ],
+                                "count": 6,
+                            },
+                        }
+                    },
+                }
+            },
+        },
+    },
+)
+async def ldoce6_search(
+    q: str = Query(..., description="搜索前缀（大小写不敏感，服务端统一小写）", examples=[{"value": "aban"}]),
+    limit: int = Query(
+        20,
+        ge=1,
+        le=100,
+        description="返回结果数量上限",
+        examples=[{"value": 20}],
+    ),
+):
+    """按前缀搜索 LDOCE6 英英单词"""
+    results = search_words_en(q, limit)
     return {"query": q, "results": results, "count": len(results)}
 
 

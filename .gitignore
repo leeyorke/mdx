@@ -1,11 +1,6 @@
 # User-defined ignores (preserved)
-oxford.db
-oxford.mdx
-oaldpe.db
-oaldpe.mdx
-user.db
-user_test.db
-ngsl.db
+*.db
+*.mdx
 
 # Project specific ignores
 MdxScraper/output/*
