@@ -81,7 +81,7 @@
   .practice-banner { background: rgb(178 80 0 / 10%); color: var(--gold); border-radius: 12px; padding: 9px 14px; font-size: 13px; margin-bottom: 16px; }
 
   .word-main { display: flex; flex-direction: column; align-items: center; }
-  .word-line { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .word-line { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
   .word { font-size: 50px; font-weight: 800; letter-spacing: -1.2px; line-height: 1.05; }
   .icon-btn { border: none; background: var(--soft); color: var(--muted); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
   .icon-btn:hover { color: var(--text); }
@@ -91,6 +91,33 @@
   .star-bar i { width: 9px; height: 14px; border-radius: 2px; background: var(--track); }
   .star-bar i.on { background: var(--gold); }
   .star-bar i.grad { background: var(--ok); }
+
+  /* ── 词典切换（牛津英汉 / 朗文英英）──────────────────────────── */
+  .dict-switch { margin-top: 12px; display: inline-flex; background: var(--soft); border-radius: 999px; padding: 3px; gap: 2px; }
+  .dict-tab { border: none; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .dict-tab:hover { color: var(--fg); }
+  .dict-tab.active { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+
+  /* LDOCE6 英英释义区（与 .def-block 风格一致） */
+  .ldoce6-head { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .ldoce6-head .pos { color: var(--fg); font-weight: 600; font-style: italic; }
+  .ldoce6-head .freq { color: var(--gold); }
+  .ldoce6-empty { color: var(--muted); font-size: 13px; }
+  .sense-def { display: block; }
+  .sense-signpost { display: block; font-size: 12px; color: var(--muted); }
+  .sense-register { font-size: 11px; color: var(--gold); margin-right: 6px; }
+  .sense-examples { display: block; margin-top: 3px; }
+  .sense-examples .ex { display: block; color: var(--muted); font-size: 13px; }
+  .sense-subs { display: block; margin-top: 3px; padding-left: 12px; }
+  .sense-subs .sub-def { display: block; font-size: 13px; }
+  .sense-subs .ex { display: block; color: var(--muted); font-size: 13px; }
+  .sense-collo { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+  .extra-block { margin-top: 14px; }
+  .extra-block h3 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .4px; }
+  .verb-table { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+  .verb-table span b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+  .phrvb-list { margin: 0; padding-left: 18px; font-size: 13px; }
+  .origin-text { margin: 0; font-size: 13px; color: var(--muted); }
 
   .def-block { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
   .def-block .label { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
@@ -252,11 +279,20 @@
           <span id="c-star-text">1/15</span>
           <span class="star-bar" id="c-star-bar"></span>
         </div>
+        <div class="dict-switch" id="dict-switch" role="tablist" aria-label="词典切换">
+          <button class="dict-tab active" data-dict="oald" role="tab" aria-selected="true">牛津英汉字典</button>
+          <button class="dict-tab" data-dict="ldoce6" role="tab" aria-selected="false">朗文英英词典</button>
+        </div>
       </div>
 
       <div class="def-block">
         <div class="label"><span>全部释义</span></div>
         <ul class="senses" id="c-senses"></ul>
+      </div>
+
+      <div class="def-block hidden" id="c-ldoce6-block">
+        <div class="label"><span>全部释义（朗文英英）</span></div>
+        <div id="c-ldoce6"></div>
       </div>
 
       <div class="def-block">
@@ -372,6 +408,8 @@
     card: null,
     shownAnyCard: false, // 本场是否成功打开过至少一张卡（防整场缺卡空转）
     exampleAttempted: new Set(), // 已自动尝试生成例句的 word_id（失败不自动重试，防死循环）
+    dict: "oald",       // 当前词典："oald"（牛津英汉，默认）| "ldoce6"（朗文英英）
+    ldoce6Cache: {},    // word -> LDOCE6 词条结构或 null（跨词缓存，避免重复拉取）
   };
 
   function escapeHtml(text) {
@@ -636,6 +674,119 @@
     });
     $("c-note").value = card.note || ""; // 回显已保存的笔记
     renderExamplePanel();
+    renderDictView(); // 按当前选中的词典渲染释义区（牛津英汉 / 朗文英英）
+  }
+
+  // ── 词典切换（牛津英汉字典 / 朗文英英词典）─────────────────────
+  // 默认走牛津英汉（card.definition 已随卡片返回）；选朗文英英时按需拉
+  // /api/ldoce6/word/{word}（英英，纯英文释义，结果按词缓存避免重复拉取）。
+  function setDict(dict) {
+    if (state.dict === dict) return;
+    state.dict = dict;
+    document.querySelectorAll("#dict-switch .dict-tab").forEach(tab => {
+      const on = tab.dataset.dict === dict;
+      tab.classList.toggle("active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    renderDictView();
+  }
+
+  function renderDictView() {
+    const card = state.card;
+    const oaldBlock = $("c-senses").parentElement; // 牛津英汉 def-block
+    const ldoce6Block = $("c-ldoce6-block");
+    if (!card) { oaldBlock.classList.remove("hidden"); ldoce6Block.classList.add("hidden"); return; }
+    if (state.dict === "ldoce6") {
+      oaldBlock.classList.add("hidden");
+      ldoce6Block.classList.remove("hidden");
+      loadLdoce6(card.word);
+    } else {
+      oaldBlock.classList.remove("hidden");
+      ldoce6Block.classList.add("hidden");
+    }
+  }
+
+  let ldoce6ReqSeq = 0; // 请求序号，防快速切词时旧响应覆盖新词
+  async function loadLdoce6(word) {
+    const box = $("c-ldoce6");
+    const cached = state.ldoce6Cache[word];
+    if (cached !== undefined) { renderLdoce6(word, cached); return; }
+    const seq = ++ldoce6ReqSeq;
+    box.innerHTML = '<div class="ldoce6-empty">加载中…</div>';
+    try {
+      const res = await fetch("/api/ldoce6/word/" + encodeURIComponent(word));
+      const entry = res.ok ? await res.json() : null;
+      state.ldoce6Cache[word] = entry;
+      if (seq === ldoce6ReqSeq && state.card && state.card.word === word) {
+        renderLdoce6(word, entry);
+      }
+    } catch (e) {
+      state.ldoce6Cache[word] = null;
+      if (seq === ldoce6ReqSeq && state.card && state.card.word === word) {
+        renderLdoce6(word, null);
+      }
+    }
+  }
+
+  function renderLdoce6(word, entry) {
+    const box = $("c-ldoce6");
+    if (!entry || (!entry.senses && !entry.phrasal_verbs && !entry.word_origin)) {
+      box.innerHTML = `<div class="ldoce6-empty">朗文英英词典未收录「${escapeHtml(word)}」。</div>`;
+      return;
+    }
+    const out = [];
+    // 头部：词性 + 词频（● 星级 / S W 口语书面 / AWL 学术）
+    const headBits = [];
+    if (entry.pos) headBits.push(`<span class="pos">${escapeHtml(entry.pos)}</span>`);
+    const freq = entry.frequency || {};
+    const freqBits = [];
+    if (freq.stars) freqBits.push("●".repeat(freq.stars));
+    if (freq.spoken || freq.written) freqBits.push([freq.spoken, freq.written].filter(Boolean).join(" "));
+    if (freq.academic) freqBits.push(escapeHtml(freq.academic));
+    if (freqBits.length) headBits.push(`<span class="freq">${freqBits.join(" · ")}</span>`);
+    if (headBits.length) out.push(`<div class="ldoce6-head">${headBits.join("")}</div>`);
+
+    (entry.senses || []).forEach(s => {
+      const li = [];
+      if (s.signpost) li.push(`<span class="sense-signpost">${escapeHtml(s.signpost)}</span>`);
+      const defLine = (s.register ? `<span class="sense-register">${escapeHtml(s.register)}</span>` : "") +
+        `<span class="sense-def">${escapeHtml(s.definition || "")}</span>`;
+      li.push(defLine);
+      if (s.examples && s.examples.length) {
+        li.push(`<span class="sense-examples">` +
+          s.examples.map(ex => `<span class="ex">${escapeHtml(ex.text || "")}</span>`).join("") + `</span>`);
+      }
+      if (s.subsenses && s.subsenses.length) {
+        li.push(`<span class="sense-subs">` + s.subsenses.map(sub =>
+          `<span class="sub-def">› ${escapeHtml(sub.definition || "")}</span>` +
+          ((sub.examples || []).map(ex => `<span class="ex">${escapeHtml(ex.text || "")}</span>`).join(""))
+        ).join("") + `</span>`);
+      }
+      if (s.collocations && s.collocations.length) {
+        li.push(`<span class="sense-collo">搭配：${s.collocations.map(c => escapeHtml(c)).join(" · ")}</span>`);
+      }
+      out.push(`<ul class="senses"><li>` +
+        `<span class="sense-num">${escapeHtml(s.number || "")}</span>` +
+        `<span class="sense-body">${li.join("")}</span></li></ul>`);
+    });
+
+    // 变位表 / 短语动词 / 词源
+    const extras = [];
+    if (entry.verb_table) {
+      const labels = { simple_form: "原形", past: "过去式", past_participle: "过去分词", present_participle: "现在分词" };
+      const cells = Object.entries(entry.verb_table)
+        .filter(([k, v]) => v && labels[k])
+        .map(([k, v]) => `<span><b>${labels[k]}</b>${escapeHtml(v)}</span>`).join("");
+      if (cells) extras.push(`<div class="extra-block"><h3>动词变位</h3><div class="verb-table">${cells}</div></div>`);
+    }
+    if (entry.phrasal_verbs && entry.phrasal_verbs.length) {
+      extras.push(`<div class="extra-block"><h3>短语动词</h3><ul class="phrvb-list">` +
+        entry.phrasal_verbs.map(p => `<li>${escapeHtml(p)}</li>`).join("") + `</ul></div>`);
+    }
+    if (entry.word_origin) {
+      extras.push(`<div class="extra-block"><h3>词源</h3><p class="origin-text">${escapeHtml(entry.word_origin)}</p></div>`);
+    }
+    box.innerHTML = out.join("") + extras.join("");
   }
 
   function renderStarBar(star, max, graduated) {
@@ -915,6 +1066,10 @@
   $("btn-fav-example").addEventListener("click", favoriteExample);
   $("btn-regen-example").addEventListener("click", regenerateExample);
   $("c-note").addEventListener("blur", saveNote);
+  // 词典切换（牛津英汉字典 / 朗文英英词典）
+  document.querySelectorAll("#dict-switch .dict-tab").forEach(tab => {
+    tab.addEventListener("click", () => setDict(tab.dataset.dict));
+  });
 
   // ── 启动 ──────────────────────────────────────────────────────
   (async function init() {
