@@ -23,6 +23,8 @@
     }
   }
   * { box-sizing: border-box; }
+  /* 网格子项允许收缩到内容以下（否则长单词/长按钮会把列撑破，移动端横向溢出） */
+  .layout > * { min-width: 0; }
   body {
     margin: 0; padding: 24px 16px 32px; background: var(--bg); color: var(--fg);
     font: 15px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui,
@@ -32,6 +34,42 @@
   .layout { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 260px 1fr 300px; gap: 20px; }
   @media (max-width: 1080px) { .layout { grid-template-columns: 260px 1fr; } .example-panel { grid-column: 1 / -1; position: static; max-height: none; } }
   @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } aside { order: 2; } }
+
+  /* ── 移动端适配（≤600px）：单列堆叠 + 释放写死的 grid-row ──────────
+     820px 断点虽已切成一列，但 aside / main / .example-panel 仍带着桌面端的
+     grid-row: 3 / grid-column: 2，在一列网格里会全部挤进第 3 行第 1 列
+     （隐式列）并排显示，每块被压到 min-content（按钮/统计文字竖排）。
+     这里统一释放显式定位、让它们按 DOM 顺序逐块堆叠，并压缩尺寸。 */
+  @media (max-width: 600px) {
+    body { padding: 16px 12px 28px; }
+    .layout { display: flex; flex-direction: column; gap: 14px; }
+
+    header.top { flex-direction: column; align-items: flex-start; gap: 10px; }
+    h1 { font-size: 17px; }
+    .top-actions { width: 100%; }
+    .top-actions .btn-ghost { flex: 1 1 0; padding: 7px 14px; }
+
+    .stats-bar { gap: 8px; }
+    .stat { padding: 10px 12px; }
+    .stat dd { font-size: 18px; }
+
+    aside { order: 2; position: static; max-height: none; padding: 14px; }
+    .list-btn .pill { float: none; display: inline-block; margin-left: 6px; }
+
+    main { grid-column: auto; grid-row: auto; order: 3; padding: 20px 16px 24px; min-height: 0; }
+    .word { font-size: 38px; letter-spacing: -0.8px; }
+    .word-line { gap: 8px; }
+    .actions { gap: 40px; padding-top: 26px; }
+    .circle { width: 54px; height: 54px; }
+    .btn-primary { padding: 12px 28px; }
+
+    .example-panel { grid-column: auto; grid-row: auto; order: 4; position: static; max-height: none; padding: 14px; }
+
+    dialog#settings-dialog { width: calc(100vw - 24px); max-height: 88vh; }
+    .settings-head { padding: 14px 18px 8px; }
+    .settings-body { padding: 2px 18px 18px; }
+    .srow.grid2, .srow.duo { grid-template-columns: 1fr; }
+  }
 
   header.top { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
   h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .2px; }
