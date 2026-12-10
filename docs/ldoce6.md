@@ -74,6 +74,8 @@ LDOCE6 又是另一套，三者互不复用，必须新写解析器 `parse_ldoce
 
 - **先精确查原词**（命中 `China`），**未命中再退 `word.lower()`**（`RUN`→`run`）。
 - 全程用精确 `=` 走 `mdx_entry_index`；**不用 `COLLATE NOCASE`**（触发全表 SCAN、索引失效）。
+- **仍未命中时，用 LemmaJet 做词形还原兜底**（`harms`→`harm`、`went`→`go`），仅对全小写纯字母词
+  生效，且还原候选**必须 DB 命中**才算；详见 [`docs/ldoce6-api-lemmatize.md`](ldoce6-api-lemmatize.md)。
 
 ## 四、变更清单（实现阶段）
 
@@ -81,8 +83,9 @@ LDOCE6 又是另一套，三者互不复用，必须新写解析器 `parse_ldoce
 
 - `_get_db_path()` → 项目根 `LDOCE6EnEn.db`，只读（写法对齐 `app/dictionary.py:_get_db_path()`）。
 - `parse_ldoce6_entry(html)`：按上表选择器解析，产出结构化英英数据。
-- `query_word_en(word)`：先精确查原词 → 未命中退 `.lower()` → 跟随 `@@@LINK=`（设最大跳转防环）
-  → 解析；未命中返回 `None`。
+- `query_word_en(word)`：先精确查原词 → 未命中退 `.lower()` → 仍未命中且为小写纯字母词时
+  LemmaJet 词形还原兜底 → 跟随 `@@@LINK=`（设最大跳转防环）→ 解析；未命中返回 `None`。
+  还原命中时结果补可选 `queried_word`（原始查询词形），见 [`ldoce6-api-lemmatize.md`](ldoce6-api-lemmatize.md)。
 - `search_words_en(query, limit=20)`：`entry LIKE 'query%'` 前缀搜索。
 
 返回结构（**纯英英，无任何中文字段**；字段可选、缺则不返回该键）：

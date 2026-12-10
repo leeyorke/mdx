@@ -36,6 +36,7 @@ import sqlite3
 from pathlib import Path
 
 from bs4 import BeautifulSoup
+from lemmajet.lemmatizer.en import lemmatize
 
 from app.mdx_codec import decode_value
 
@@ -46,6 +47,10 @@ MAX_REDIRECTS = 5
 # 语域/语法标记等弹层外的杂类 span，提取释义/例句文本时要剔除的"非正文"类名
 # （neutral 是 `·` 项目符号与 `:` 分隔符；arrow 是折叠箭头 `►`；aux 是变位表助动词）
 _NOISE_CLASSES = {"neutral", "arrow", "sensenum", "infllab"}
+
+# 词形还原兜底只对「全小写纯字母」词生效：含数字/空格/连字符/大写的不还原，
+# 交给既有大小写回退处理（如 `10%` 仍走 @@@LINK 路径、`China`/`RUN` 走原逻辑）。
+_LEMMATIZABLE_RE = re.compile(r"^[a-z]+$")
 
 
 def _get_db_path() -> str:
@@ -543,41 +548,67 @@ def _fetch(conn: sqlite3.Connection, word: str):
     return (row[0], decode_value(row[1]))
 
 
+def _resolve(conn: sqlite3.Connection, key: str, full: bool = False) -> dict | None:
+    """取一条键 + 跟随 @@@LINK= 重定向 + 解析成结构化 dict。
+
+    供 query_word_en 的三次候选查找复用（原词 / .lower() / 词形还原候选），避免复制
+    重定向与解析逻辑。键不存在、重定向成环、或正文无 HTML 时返回 None。
+    """
+    row = _fetch(conn, key)
+    if row is None:
+        return None
+    paraphrase = row[1]  # _fetch 已解压，直接是 str
+
+    # 跟随 @@@LINK= 重定向（目标可能仍是变体/组合键，需循环再查）
+    for _ in range(MAX_REDIRECTS):
+        if not paraphrase.startswith(_LINK_PREFIX):
+            break
+        target = paraphrase[len(_LINK_PREFIX):].strip()
+        row = _fetch(conn, target)
+        if row is None:
+            return None
+        paraphrase = row[1]
+    else:
+        return None  # 超过最大跳转，判定为环，放弃
+
+    if "<" not in paraphrase:
+        return None
+    return parse_ldoce6_entry(paraphrase, full=full)
+
+
 def query_word_en(word: str, full: bool = False) -> dict | None:
     """查 LDOCE6 英英释义；未命中返回 None。
 
-    大小写回退顺序（LDOCE6 特有，不能像 OALD 那样直接 .lower()）：
-        1. 精确查原词      → 命中即用（保住 China 专名词条）
+    查找顺序（LDOCE6 特有，不能像 OALD 那样直接 .lower()）：
+        1. 精确查原词              → 命中即用（保住 China 专名词条）
         2. 未命中 → 精确查 word.lower() → 命中即用（RUN → run）
-        3. 仍未命中 → None
+        3. 仍未命中且为小写纯字母词 → LemmaJet 词形还原兜底（harms → harm、went → go）
+        4. 仍未命中 → None
     命中后跟随词典内部 @@@LINK= 变体重定向（链式，最多 MAX_REDIRECTS 跳防环）。
     `full=True` 透传给解析器，返回未裁剪的全量结构。
+
+    词形还原兜底见 docs/ldoce6-api-lemmatize.md：LDOCE6 的 MDX 键不收录全部曲折形式
+    （`harms`/`studies` 既不是键也无 @@@LINK 可跟）。LemmaJet 对**已是原形**的词原样返回
+    自身，故适合「查不到再还原」——不会把正常查询带偏。还原候选**必须 DB 命中**才算
+    （`gas→gas` 不误伤），真正未收录的词最终仍返回 None。经还原命中时在结果补
+    `queried_word`（原始查询词形），不覆盖 `headword`；普通命中不加此键（向后兼容）。
     """
     conn = _connect()
     try:
-        row = _fetch(conn, word)
-        if row is None and word != word.lower():
-            row = _fetch(conn, word.lower())
-        if row is None:
-            return None
+        # 1. 精确查原词；2. 未命中退 .lower()
+        result = _resolve(conn, word, full=full)
+        if result is None and word != word.lower():
+            result = _resolve(conn, word.lower(), full=full)
 
-        entry, paraphrase = row[0], row[1]
+        # 3. 词形还原兜底：仅对小写纯字母词，还原结果需 DB 真实命中
+        if result is None and _LEMMATIZABLE_RE.match(word):
+            lemma = lemmatize(word)
+            if lemma != word:
+                result = _resolve(conn, lemma, full=full)
+                if result is not None:
+                    result["queried_word"] = word
 
-        # 跟随 @@@LINK= 重定向（目标可能仍是变体/组合键，需循环再查）
-        for _ in range(MAX_REDIRECTS):
-            if not paraphrase.startswith(_LINK_PREFIX):
-                break
-            target = paraphrase[len(_LINK_PREFIX):].strip()
-            row = _fetch(conn, target)
-            if row is None:
-                return None
-            paraphrase = row[1]  # _fetch 已解压，直接是 str
-        else:
-            return None  # 超过最大跳转，判定为环，放弃
-
-        if "<" not in paraphrase:
-            return None
-        return parse_ldoce6_entry(paraphrase, full=full)
+        return result
     finally:
         conn.close()
 

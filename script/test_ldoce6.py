@@ -138,6 +138,56 @@ def test_query_word_en() -> None:
           f"got {pct}")
     assert_no_cjk("10% 重定向解析结果无中文", pct)
 
+    # ── 词形还原兜底（docs/ldoce6-api-lemmatize.md §6）──────────────────
+    harms = query_word_en("harms")
+    check("harms 词形还原命中（senses 非空）",
+          harms is not None and len(harms.get("senses", [])) > 0, f"got {harms}")
+    check("harms headword == harm（不覆盖 headword）",
+          (harms or {}).get("headword") == "harm", repr((harms or {}).get("headword")))
+    check("harms 带 queried_word == 'harms'",
+          (harms or {}).get("queried_word") == "harms", repr((harms or {}).get("queried_word")))
+    assert_no_cjk("harms 解析结果无中文", harms)
+
+    studies = query_word_en("studies")
+    check("studies 规则还原命中 study（-ies→-y）",
+          (studies or {}).get("headword") == "study"
+          and (studies or {}).get("queried_word") == "studies",
+          repr((studies or {}).get("headword")))
+
+    # 不规则变化兜底：eaten 在 LDOCE6 里不是键（无独立词条），经 LemmaJet 还原到 eat
+    eaten = query_word_en("eaten")
+    check("eaten 不规则还原命中 eat（经 fallback，queried_word=eaten）",
+          (eaten or {}).get("headword") == "eat"
+          and (eaten or {}).get("queried_word") == "eaten",
+          repr((eaten or {}).get("headword")))
+
+    # went/geese/better 在 LDOCE6 里**本就是键**（§1 实测），按设计「精确查优先」直接返回
+    # 自身词条、查询成功且不带 queried_word——还原兜底只在「查不到」时触发，不误伤正常查询。
+    # 这里验证它们查询成功（不 404），并单独验证 LemmaJet 的不规则还原能力。
+    from lemmajet.lemmatizer.en import lemmatize as _lem
+    check("LemmaJet 不规则：went→go / geese→goose / better→good",
+          _lem("went") == "go" and _lem("geese") == "goose" and _lem("better") == "good",
+          f'{_lem("went")}/{_lem("geese")}/{_lem("better")}')
+    for w in ("went", "geese", "better"):
+        r = query_word_en(w)
+        check(f"{w}（本身是键）查询成功且不带 queried_word",
+              r is not None and len(r.get("senses", [])) > 0 and "queried_word" not in r,
+              repr((r or {}).get("headword")))
+
+    # running 本就是键，正常命中且不带 queried_word（验证未回归、原形不被误伤）
+    running = query_word_en("running")
+    check("running 本就是键，命中且不带 queried_word",
+          running is not None and "senses" in running and "queried_word" not in running,
+          repr((running or {}).get("headword")))
+
+    # 大小写行为不变：China 专名 / RUN 小写回退都不走还原、不带 queried_word
+    check("China 专名词条不带 queried_word", "queried_word" not in (query_word_en("China") or {}))
+    run_upper = query_word_en("RUN")
+    check("RUN 经小写回退命中且不带 queried_word",
+          (run_upper or {}).get("headword") == "run"
+          and "queried_word" not in (run_upper or {}),
+          repr((run_upper or {}).get("headword")))
+
     check("未收录词返回 None", query_word_en("zzzznotaword") is None)
 
 

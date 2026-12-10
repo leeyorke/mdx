@@ -141,6 +141,7 @@
   .ldoce6-head .pos { color: var(--fg); font-weight: 600; font-style: italic; }
   .ldoce6-head .freq { color: var(--gold); }
   .ldoce6-empty { color: var(--muted); font-size: 13px; }
+  .ldoce6-lemma { color: var(--muted); font-size: 12px; font-style: italic; margin-bottom: 6px; }
   .sense-def { display: block; }
   .sense-signpost { display: block; font-size: 12px; color: var(--muted); }
   .sense-register { font-size: 11px; color: var(--gold); margin-right: 6px; }
@@ -783,6 +784,10 @@
     if (freq.academic) freqBits.push(escapeHtml(freq.academic));
     if (freqBits.length) headBits.push(`<span class="freq">${freqBits.join(" · ")}</span>`);
     if (headBits.length) out.push(`<div class="ldoce6-head">${headBits.join("")}</div>`);
+    // 词形还原兜底命中时低调提示：原始词形未直接收录，显示的是原形释义
+    if (entry.queried_word) {
+      out.push(`<div class="ldoce6-lemma">未直接收录「${escapeHtml(entry.queried_word)}」，已显示原形 ${escapeHtml(entry.headword || "")} 的释义。</div>`);
+    }
 
     (entry.senses || []).forEach(s => {
       const li = [];

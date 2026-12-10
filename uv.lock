@@ -207,6 +207,15 @@ wheels = [
 ]
 
 [[package]]
+name = "lemmajet"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/4c/688885a1ed7d755275cab169ae0812ae3ff7ee9e8ded76f5c89b096f37b2/lemmajet-0.9.0.tar.gz", hash = "sha256:9fb502d52bef80c4893f430a0412858e1767dbf8c3f8a9859b8b2b54d275edde", size = 14086294, upload-time = "2026-12-09T12:08:42.255Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cd/95/7248664bf947767afdcd392425ac79db4bed6fb7498bba13317e512c2e12/lemmajet-0.9.0-py3-none-any.whl", hash = "sha256:990550cbd8d4949e0be2b980ed5070ebb5ebd4b80004d97a51cb07860543e4a7", size = 14681796, upload-time = "2026-12-09T12:08:39.537Z" },
+]
+
+[[package]]
 name = "mdx"
 version = "0.1.0"
 source = { virtual = "." }
@@ -214,6 +223,7 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "lemmajet" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "windows-toasts" },
 ]
@@ -228,6 +238,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "fastapi", specifier = ">=0.138.2" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "lemmajet", specifier = "==0.9.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.49.0" },
     { name = "windows-toasts", specifier = ">=1.3.1" },
 ]
